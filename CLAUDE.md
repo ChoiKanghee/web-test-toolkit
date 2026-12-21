@@ -97,6 +97,10 @@ The agent never writes "Đã duyệt" or runs an approve command; it gives the t
 resets the line when it changes an approved file's content (the hash catches it if it forgets). The workbook import works the same way: `wtt_import.py approve` and
 `decide` need the tester's terminal and write `artifacts/<Function>/.approvals/`. Unit tests write
 records with `web-test/lib/approval.testkit.mjs` (Node) or a pseudo-terminal (`run_cli_tty`, Python).
+The gates stop an agent approving by habit or by mistake; they are not tamper-proof. Anyone,
+an agent included, who deliberately writes `.approvals/` through a shell can forge a record —
+by design: approvals are a team process, not an audit trail. Keep it that way unless that
+requirement changes (it would need a signing key the agent cannot read).
 
 ### The test-plan table is the contract
 
