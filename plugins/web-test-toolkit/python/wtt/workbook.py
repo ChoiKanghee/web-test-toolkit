@@ -8,9 +8,11 @@ This module writes only two things, each after a tester decision: the Automation
 (write_automation_marks) and the content of accepted AI proposals (write_case_changes).
 """
 
+import importlib.util
 import math
 import re
 import unicodedata
+import zipfile
 from copy import copy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -262,6 +264,20 @@ def _has_validation(ws: Worksheet, cell_ref: str) -> bool:
     return any(cell_ref in validation.sqref for validation in ws.data_validations.dataValidation)
 
 
+def _load_for_writing(path: Path):
+    """Open a workbook that will be saved again, without losing what openpyxl can drop on save.
+
+    openpyxl keeps embedded images only when Pillow is installed, and the macros of an .xlsm only with
+    keep_vba. Refuse rather than save a copy without the team's screenshots.
+    """
+    with zipfile.ZipFile(path) as archive:
+        has_images = any(name.startswith("xl/media/") for name in archive.namelist())
+    if has_images and importlib.util.find_spec("PIL") is None:
+        raise ValueError(f"{Path(path).name} có ảnh nhúng: cần cài Pillow trước khi ghi, nếu không ảnh sẽ bị mất. "
+                         "Chạy: python -m pip install -r <plugin>/python/requirements.txt")
+    return load_workbook(path, data_only=False, keep_vba=Path(path).suffix.lower() == ".xlsm")
+
+
 def write_automation_marks(path: Path, out_path: Path, sheet_name: str, marks: dict) -> dict:
     """Write Automated / Not Automated into the sheet's Automation column, by TC ID.
 
@@ -269,7 +285,7 @@ def write_automation_marks(path: Path, out_path: Path, sheet_name: str, marks: d
     included. When the column has no drop-down yet, one is added with the two values.
     Returns {"written": [...], "unchanged": [...], "missing": [...]} (lists of test ids).
     """
-    workbook = load_workbook(path, data_only=False)
+    workbook = _load_for_writing(path)
     if sheet_name not in workbook.sheetnames:
         raise ValueError(f"Sheet not found: {sheet_name}. Sheets: {', '.join(workbook.sheetnames)}")
     ws = workbook[sheet_name]
@@ -371,7 +387,7 @@ def write_case_changes(path: Path, out_path: Path, sheet_name: str, edits: list,
     notes:     {test_id: line}                  appended to the Note column, so the team sees what came from AI
     Nothing is written when an edited case is missing or a new id already exists.
     """
-    workbook = load_workbook(path, data_only=False)
+    workbook = _load_for_writing(path)
     if sheet_name not in workbook.sheetnames:
         raise ValueError(f"Sheet not found: {sheet_name}. Sheets: {', '.join(workbook.sheetnames)}")
     ws = workbook[sheet_name]

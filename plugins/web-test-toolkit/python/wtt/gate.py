@@ -5,7 +5,7 @@ in an interactive terminal and ask the tester to type a confirmation. Each write
 artifacts/<Function>/.approvals/ next to the plan:
 
   plan.json        {by, at, sha256}           the plan approval
-  decisions.json   {fingerprint: {...}}      one entry per decided proposal, keyed by its content
+  decisions.json   {fingerprint: {...}}      one entry per decided proposal, keyed by its case and content
 
 The plan file also shows approvals and decisions, but the tool only counts what the records back: a plan
 approval in test-plan.yaml without a matching plan.json is "unverified", and a proposal whose content has no
@@ -94,10 +94,12 @@ def plan_state(plan_path: Path, plan: dict) -> tuple:
 
 # ========= Decisions on proposals =========
 
-def fingerprint(kind: str, proposal: dict) -> str:
+def fingerprint(kind: str, case: Optional[dict], proposal: dict) -> str:
     content = {name: proposal.get(name) for name in FINGERPRINT_FIELDS[kind]}
     if kind == "edit":
         content["value"] = R.normalized(proposal.get("field"), proposal.get("value"))
+        # The same edit proposed for two cases is two decisions: one must never decide the other.
+        content["case"] = case["id"]
     encoded = json.dumps({"kind": kind, **content}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
@@ -112,7 +114,7 @@ def record_decisions(plan_path: Path, plan: dict, handles: list) -> None:
     for handle, kind, case, proposal in R.iter_proposals(plan):
         if handle not in handles:
             continue
-        decisions[fingerprint(kind, proposal)] = {
+        decisions[fingerprint(kind, case, proposal)] = {
             "handle": handle, "case": case["id"] if case else proposal.get("id"),
             "status": proposal["status"], **(proposal.get("decided") or {}),
         }
@@ -126,10 +128,10 @@ def apply_decisions(plan: dict, decisions: dict) -> list:
     Returns the handles whose status was reset.
     """
     reset = []
-    for handle, kind, _, proposal in R.iter_proposals(plan):
+    for handle, kind, case, proposal in R.iter_proposals(plan):
         if proposal.get("written"):
             continue
-        record = decisions.get(fingerprint(kind, proposal))
+        record = decisions.get(fingerprint(kind, case, proposal))
         status = record.get("status") if record else "proposed"
         if (proposal.get("status") or "proposed") != status:
             reset.append(handle)
