@@ -53,12 +53,13 @@ export function readRecord(dir, gate) {
 
 /**
  * sha256 of what the tester approved: the file without its approval line and without the parts
- * scripts keep up to date after approval (the plan's Status column, a bug's Jira key).
+ * scripts keep up to date after approval: the last cell of a TC row (the plan's Status) and of a
+ * BUG row (the summary's Jira column), and a bug's Jira field. A cell may go from empty to filled.
  */
 export function contentHash(md) {
   const text = md.normalize('NFC').replace(/\r\n/g, '\n')
     .replace(LINE, '')
-    .replace(/^(\| TC-\d+ \|.*\| )\S+( \|)$/gm, '$1$2')
+    .replace(/^(\| (?:TC|BUG)-\d+ \|.*\|)[^|\n]*(\|)$/gm, '$1$2')
     .replace(/(\*\*Jira:\*\*)[^·\n]*/gu, '$1');
   return createHash('sha256').update(text).digest('hex');
 }
