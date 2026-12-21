@@ -10,6 +10,8 @@
 // passes, and it was approved no earlier than the previous gate. G3 also needs every failed TC of the latest run named in a
 // heal-proposal.md written after that run. Scripts that must not run before a gate call
 // requireGate / requireGatesOrExit; exit code 3 means "blocked by a gate" everywhere.
+// This stops an agent approving by habit or by mistake; it is not a defence against someone
+// deliberately forging the files under .approvals/ (same stance as python/wtt/gate.py).
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
