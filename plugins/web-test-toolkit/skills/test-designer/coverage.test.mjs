@@ -138,3 +138,20 @@ test('exits 2 without a test plan', async () => {
   assert.match(stderr, /test-plan\.md/);
   assert.equal(existsSync(path.join(dir, 'coverage.md')), false);
 });
+
+test('every page explore.mjs kept under explore/ counts, not only the latest one', async () => {
+  const { cwd, dir } = bundle();
+  mkdirSync(path.join(dir, 'explore', 'products-1'), { recursive: true });
+  writeFileSync(path.join(dir, 'explore', 'products-1', 'exploration.md'), outline('https://app.test/products', ['Add to cart']));
+  writeFileSync(path.join(dir, 'test-plan.md'), planWith(
+    ['| TC-001 | REQ-001 | P0 | PW | Login | 1. Mở /login; 2. Bấm "Log in" | Vào | ⬜ |',
+      '| TC-002 | — | P1 | PW | Orders | 1. Mở /orders; 2. Bấm "Export" | Tải file | ⬜ |',
+      '| TC-003 | — | P0 | PW | Admin | 1. Mở /admin | Bị chặn | ⬜ |'].join('\n'),
+    '| `/settings` | cần tài khoản admin |',
+  ));
+  const { code } = await runCoverage(cwd);
+  assert.equal(code, 1);
+  const md = readFileSync(path.join(dir, 'coverage.md'), 'utf8');
+  const gaps = md.slice(md.indexOf('## Gaps'), md.indexOf('## Routes'));
+  for (const item of ['/products', 'Add to cart']) assert.ok(gaps.includes(`| ${item} |`), item);
+});

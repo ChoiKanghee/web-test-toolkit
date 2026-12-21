@@ -4,7 +4,8 @@ import { test, expect } from '@playwright/test';
 
 test.describe('<SITE> — <area>', () => {
   // TC-NNN — <name>
-  test('<what it verifies>', async ({ page }) => {
+  // The title must start with the TC id and priority: report.mjs scores the run from it.
+  test('TC-NNN [P1] <what it verifies>', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
 

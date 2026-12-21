@@ -15,19 +15,19 @@
 //           [--exclude <regex>]... [--allow <regex>]... [--no-bundle-routes]
 // Roles default to a single 'default' role. Each needs artifacts/<host>/.auth/<role>.json,
 // which the tester creates by signing in with `login.mjs <url> --role <role>`; the crawler
-// never sees a password. A session that dies mid-crawl stops that role (sign in again, re-crawl).
+// never sees a password. The role `anonymous` needs none: it crawls signed out (a public site,
+// or, beside signed-in roles, what a guest can open). A session that dies mid-crawl stops that role (sign in again, re-crawl).
 //
 // Output: artifacts/<host>/crawl/site-map.md    (what an agent reads)
 //         artifacts/<host>/crawl/site-map.json  (everything, untruncated)
 //         artifacts/<host>/crawl/pages/<url>/   (exploration.md + screenshot.png; cleared per crawl)
 //         artifacts/<host>/.auth/<role>.json    (saved sessions — they contain tokens)
 
-import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { missingSessions, sessionPath } from './lib/auth.mjs';
-import { bundleDir, hostOf } from './lib/bundle.mjs';
+import { ANONYMOUS, missingSessions, sessionPath } from './lib/auth.mjs';
+import { bundleDir, hostOf, pageDir } from './lib/bundle.mjs';
 import { capturePage, probeFile, renderExploration } from './lib/capture.mjs';
 import { launchOptions, playwrightOrExit } from './lib/playwright.mjs';
 import { extractRoutes, instantiate, scriptUrls } from './lib/route-discovery.mjs';
@@ -97,6 +97,7 @@ if (unsigned.length) {
   for (const role of unsigned) {
     console.error(`  node login.mjs ${startUrl} --role ${role} --login-path ${config.loginPath}`);
   }
+  console.error(`A site with no login: --roles ${ANONYMOUS}`);
   process.exit(1);
 }
 const index = new TemplateIndex({ slugThreshold: config.slugThreshold });
@@ -153,13 +154,6 @@ function intake(href, from) {
   }
   index.add(url);
   return url;
-}
-
-/** Folder name for one URL's evidence: readable path, cut to 80 chars, plus a short hash. */
-function pageDir(url) {
-  const { pathname, search } = new URL(url);
-  const name = `${pathname}${search}`.replace(/^\//, '').replaceAll('/', '__').replace(/[^a-z0-9.-]/gi, '_').slice(0, 80);
-  return `${name || '_root'}-${createHash('sha1').update(url).digest('hex').slice(0, 8)}`;
 }
 
 /** A browser context for `role` whose pages cannot request state-changing URLs themselves. */
@@ -355,6 +349,7 @@ async function crawlRole(browser, role, statePaths) {
       .get(startUrl, { maxRedirects: 0, failOnStatusCode: false, timeout: 15_000 })
       .catch(() => null);
     if (check?.ok()) loginRedirects = 0;
+    else if (role === ANONYMOUS) roleStop = `role ${ANONYMOUS}: the start page needs a login — guests only see the login page`;
     else roleStop = `session for role ${role} expired — sign in again with login.mjs and re-crawl, coverage incomplete`;
   }
 
@@ -472,7 +467,7 @@ function writeOutputs() {
 }
 
 const browser = await chromium.launch(launchOptions({ handleSIGINT: false }));
-const statePaths = Object.fromEntries(config.roles.map((role) => [role, sessionPath(stateDir, role)]));
+const statePaths = Object.fromEntries(config.roles.map((role) => [role, role === ANONYMOUS ? undefined : sessionPath(stateDir, role)]));
 
 let siteMap;
 // Evidence from an earlier crawl would sit beside this one's unlinked but easy to mistake for

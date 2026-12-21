@@ -133,6 +133,7 @@ node plugins/web-test-toolkit/skills/test-designer/explore.mjs https://example.c
 node plugins/web-test-toolkit/skills/test-designer/login.mjs https://example.com --role admin --login-path /login
 node plugins/web-test-toolkit/skills/test-designer/crawl.mjs https://example.com --roles admin --login-path /login
 #     options: crawl.mjs --roles admin,user --max-pages 200 --max-minutes 15 --exclude <regex>
+#              crawl.mjs --roles anonymous  (a site with no login; no sign-in needed)
 #              explore.mjs --steps steps.json  (click through a flow before capturing)
 
 # 2 · design: the agent writes test-plan.md; every route, control and requirement covered?

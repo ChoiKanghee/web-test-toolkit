@@ -113,7 +113,7 @@ test('the quality gate waits for G3, tells the tester what to check, and keeps t
   await runReport(cwd);
   const md = gateMd(dir);
   assert.ok(md.startsWith(`# Quality gate — CONCERNS ⚠️ — app.test\n${PENDING_LINE}\n`));
-  assert.match(md, /> \*\*Việc của bạn trước khi duyệt \(G3\)\*\*\n> - Mọi TC fail \(1\) phải được self-healer phân loại/);
+  assert.match(md, /> \*\*Việc của bạn trước khi duyệt \(G3\)\*\*\n> - Kiểm heal-proposal\.md: mọi TC fail \(TC-\d+\) phải có ở đó/);
   const order = ['## Quyết định', '## So với lần chạy trước', '## Fail', '## Chưa kiểm chứng', '## Độ phủ requirement', '## Tóm tắt theo priority', '## Truy vết TC → kết quả', '## Phụ lục'];
   const positions = order.map((heading) => md.indexOf(heading));
   assert.ok(positions.every((p, i) => p > 0 && (i === 0 || p > positions[i - 1])), `section order: ${positions}`);

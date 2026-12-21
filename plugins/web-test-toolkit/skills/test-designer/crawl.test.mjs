@@ -256,3 +256,23 @@ describe('crawl failures and limits', () => {
     assert.match(paths(fixture, cwd).siteMap().limitWarnings[0], /SIGINT/);
   });
 });
+
+describe('crawl a public site', () => {
+  test('role anonymous needs no saved session and crawls signed out', async (t) => {
+    const fixture = await startFixture({ requireAuth: false });
+    t.after(fixture.close);
+    const run = await runCrawl(fixture, ['--no-bundle-routes', '--max-pages', '20'], { roles: ['anonymous'], signedIn: [] });
+    assert.equal(run.code, 0, run.stderr);
+    const md = readFileSync(path.join(run.crawlDir, 'site-map.md'), 'utf8');
+    assert.match(md, /\/products/);
+    assert.equal(fixture.logins.admin + fixture.logins.user, 0);
+  });
+
+  test('a missing session names the anonymous role for a site with no login', async (t) => {
+    const fixture = await startFixture({ requireAuth: false });
+    t.after(fixture.close);
+    const run = await runCrawl(fixture, [], { roles: ['default'], signedIn: [] });
+    assert.equal(run.code, 1);
+    assert.match(run.stderr, /--roles anonymous/);
+  });
+});
