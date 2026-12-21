@@ -32,6 +32,7 @@ node plugins/web-test-toolkit/skills/test-designer/explore.mjs https://example.c
 node plugins/web-test-toolkit/skills/test-designer/explore.mjs https://example.com --steps steps.json
 node plugins/web-test-toolkit/skills/test-designer/login.mjs https://example.com --role admin --login-path /login   # tester signs in by hand -> .auth/admin.json
 node plugins/web-test-toolkit/skills/test-designer/crawl.mjs https://example.com --roles admin --login-path /login   # multi-page, multi-role -> crawl/site-map.md
+node plugins/web-test-toolkit/skills/test-designer/crawl.mjs https://example.com --roles anonymous                    # no login: crawls signed out
 
 # 2 DESIGN
 node plugins/web-test-toolkit/skills/test-designer/coverage.mjs https://example.com  # plan vs requirements + exploration -> coverage.md; exit 1 = gaps, 3 = G1 not passed
@@ -191,6 +192,9 @@ unclassified-failure check read; a TC reported twice keeps its worst result.
   every tester's machine). Bump it on purpose, and check that the tool names the skills use
   (`grep -rhoE 'chrome-devtools__[a-z_]+' plugins/*/skills`) and `--chrome-arg` still exist.
 
+- `explore.mjs` writes the latest page to `artifacts/<host>/exploration.md` (and screenshot,
+  console, network) and keeps every page it explored under `explore/<page>/` (folder name from
+  `pageDir` in `lib/bundle.mjs`, shared with crawl); `coverage.mjs` reads both.
 - `explore.mjs` waits for `networkidle` with a 30s timeout; websocket/long-poll sites time out.
   It still captures what loaded and logs the nav error — switch such sites to chrome-devtools MCP.
 - An empty button label in the exploration outline means an icon-only button; target its

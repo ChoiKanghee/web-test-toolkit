@@ -201,7 +201,7 @@ const sorted = [...rows].sort((a, b) => a.prio.localeCompare(b.prio) || a.tc.loc
 
 const todo = [
   changes?.newFail.length && `Xem trước ${changes.newFail.length} TC mới fail: ${changes.newFail.join(', ')}.`,
-  failed && `Mọi TC fail (${failed}) phải được self-healer phân loại — bug thật hay lỗi script — trong heal-proposal.md trước khi duyệt.`,
+  failed && `Kiểm heal-proposal.md: mọi TC fail (${fails.map((r) => r.tc).join(', ')}) phải có ở đó, là bug thật hay lỗi script.`,
   skipped && `Chấp nhận hoặc không chấp nhận ${skipped} case chưa kiểm chứng được (lý do ở mục "Chưa kiểm chứng").`,
   unstable.length && `${unstable.length} TC không ổn định (${unstable.map((s) => s.tc).join(', ')}): nghĩ tới test flaky trước khi kết luận là bug.`,
 ].filter(Boolean);

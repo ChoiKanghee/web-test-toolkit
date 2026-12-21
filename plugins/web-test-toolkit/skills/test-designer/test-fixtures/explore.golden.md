@@ -18,7 +18,7 @@ _No failed requests._
 
 ## Interactive surface (raw material for test cases)
 ### Fields (1)
-- `input[type=email]` name=`email` — you@example.com
+- `input[type=email]` name=`email` — Email
 
 ### Buttons (2)
 - Subscribe

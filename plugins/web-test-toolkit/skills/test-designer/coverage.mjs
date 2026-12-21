@@ -4,14 +4,14 @@
 // Usage: node coverage.mjs <url>
 //
 // Requires gate G1 (requirements.md approved). Reads artifacts/<host>/requirements.md,
-// test-plan.md, exploration.md (explore.mjs) and crawl/site-map.json + crawl/pages/*/exploration.md
+// test-plan.md, exploration.md + explore/*/exploration.md (explore.mjs) and crawl/site-map.json + crawl/pages/*/exploration.md
 // (crawl.mjs). Every route, every labelled field, button and link, and every confirmed or
 // provisional requirement must appear in a TC row of the plan, or in its
 // "không test (và lý do)" section.
 // Output: artifacts/<host>/coverage.md. Exit 0 = no gaps, 1 = gaps or unreadable
 // requirements.md, 2 = nothing to check, 3 = G1 not passed.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { requireGatesOrExit } from '../web-test/lib/approval.mjs';
 import { parseRequirements } from '../web-test/lib/requirements.mjs';
@@ -45,11 +45,14 @@ if (!requirements.length) {
 
 const routes = [];
 const outlines = [];
-const explored = read('exploration.md');
-if (explored !== null) {
+// The latest explore.mjs page, plus every page it kept under explore/<page>/.
+const kept = existsSync(path.join(dir, 'explore')) ? readdirSync(path.join(dir, 'explore')).map((page) => ['explore', page, 'exploration.md']) : [];
+for (const parts of [['exploration.md'], ...kept]) {
+  const explored = read(...parts);
+  if (explored === null) continue;
   const outline = parseOutline(explored);
   outlines.push(outline);
-  if (outline.page) routes.push(outline.page);
+  if (outline.page && !routes.includes(outline.page)) routes.push(outline.page);
 }
 const siteMapJson = read('crawl', 'site-map.json');
 if (siteMapJson !== null) {
