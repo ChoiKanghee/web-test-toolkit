@@ -4,7 +4,7 @@
 // last run, requirement coverage and a TC → result table. Written in Vietnamese for the tester;
 // the CI YAML at the end keeps English keys.
 //
-// Host (per-domain bundle) is derived from BASE_URL, or passed as argv[2].
+// Host (per-domain bundle) is derived from argv[2] (a URL or a bare host), else BASE_URL.
 // Requires gate G2 (test-plan.md approved no earlier than requirements.md) — exit 3 otherwise.
 // Reads (whichever exist):
 //   artifacts/<host>/results.json       (Playwright `json` reporter — Tool=PW cases)
@@ -33,6 +33,7 @@
 
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { hostOf, sanitizeHost } from '../test-designer/lib/bundle.mjs';
 import { PENDING_LINE, requireGatesOrExit } from '../web-test/lib/approval.mjs';
 import { parseRequirements, planRequirements } from '../web-test/lib/requirements.mjs';
 import {
@@ -40,13 +41,11 @@ import {
 } from './lib/history.mjs';
 import { REQ_RESULT, reqCoverage, reqGroup, reqSummary } from './lib/req-coverage.mjs';
 
-const base = process.env.BASE_URL;
-// Sanitize identically to test-designer/lib/bundle.mjs so ported hosts (localhost:3000)
-// resolve to the same artifacts/<host>/ folder the other phases use.
-const rawHost = process.argv[2] || process.env.WEBTEST_HOST || (base ? new URL(base).host : '');
-const host = (rawHost || '').replace(/[^a-z0-9.-]/gi, '_');
+// argv[2] is a URL, like every other script takes, or a bare host; without it, BASE_URL.
+const arg = process.argv[2];
+const host = arg && !arg.includes('://') ? sanitizeHost(arg) : hostOf(arg || process.env.BASE_URL);
 if (!host) {
-  console.error('Thiếu host. Đặt BASE_URL=<url> (hoặc truyền host làm tham số đầu) để biết đọc artifacts/<host>/ nào.');
+  console.error('Thiếu host. Đặt BASE_URL=<url> (hoặc truyền URL làm tham số đầu) để biết đọc artifacts/<host>/ nào.');
   process.exit(1);
 }
 const dir = path.join('artifacts', host);
@@ -59,6 +58,16 @@ const planPath = path.join(dir, 'test-plan.md');
 const reqPath = path.join(dir, 'requirements.md');
 const healPath = path.join(dir, 'heal-proposal.md');
 
+// results.json comes from Playwright, mcp-results.json is written by hand: say which one is broken.
+const readJson = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    console.error(`Không đọc được ${file}: ${error.message}. Sửa file hoặc chạy lại phần test đã ghi ra nó.`);
+    process.exit(1);
+  }
+};
+
 const prioOf = (t) => t.match(/\[(P[0-3])\]/)?.[1] || 'P1';
 const tcOf = (t) => t.match(/\b(TC-\d+)\b/)?.[1] || '—';
 const cleanTitle = (t) => t.replace(/\[P[0-3]\]\s*/, '').replace(/^TC-\d+\s*/, '');
@@ -68,7 +77,7 @@ let runStart = null; // when the Playwright run began; anything written before i
 
 // ---- Playwright results ----
 if (existsSync(pwPath)) {
-  const data = JSON.parse(readFileSync(pwPath, 'utf8'));
+  const data = readJson(pwPath);
   if (data.stats?.startTime) runStart = new Date(data.stats.startTime);
   const walk = (suite, file) => {
     const f = suite.file || file;
@@ -97,7 +106,7 @@ if (existsSync(pwPath)) {
 let staleMcp = 0;
 let mcpWritten = null;
 if (existsSync(mcpPath)) {
-  const mcp = JSON.parse(readFileSync(mcpPath, 'utf8'));
+  const mcp = readJson(mcpPath);
   mcpWritten = statSync(mcpPath).mtime;
   const stale = runStart !== null && mcpWritten < runStart;
   for (const r of Array.isArray(mcp) ? mcp : []) {
@@ -192,7 +201,7 @@ const sorted = [...rows].sort((a, b) => a.prio.localeCompare(b.prio) || a.tc.loc
 
 const todo = [
   changes?.newFail.length && `Xem trước ${changes.newFail.length} TC mới fail: ${changes.newFail.join(', ')}.`,
-  failed && `Mọi TC fail (${failed}) phải được self-healer phân loại — bug thật hay lỗi script — trong heal-proposal.md trước khi duyệt.`,
+  failed && `Kiểm heal-proposal.md: mọi TC fail (${fails.map((r) => r.tc).join(', ')}) phải có ở đó, là bug thật hay lỗi script.`,
   skipped && `Chấp nhận hoặc không chấp nhận ${skipped} case chưa kiểm chứng được (lý do ở mục "Chưa kiểm chứng").`,
   unstable.length && `${unstable.length} TC không ổn định (${unstable.map((s) => s.tc).join(', ')}): nghĩ tới test flaky trước khi kết luận là bug.`,
 ].filter(Boolean);

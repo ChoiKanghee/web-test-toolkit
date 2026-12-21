@@ -10,7 +10,7 @@
     "crawl": "node plugins/web-test-toolkit/skills/test-designer/crawl.mjs",
     "coverage": "node plugins/web-test-toolkit/skills/test-designer/coverage.mjs",
     "test": "playwright test --config plugins/web-test-toolkit/skills/test-runner/playwright.config.mjs",
-    "test:unit": "node --test \"plugins/web-test-toolkit/skills/**/*.test.mjs\"",
+    "test:unit": "node --test",
     "gate": "node plugins/web-test-toolkit/skills/test-runner/report.mjs",
     "status": "node plugins/web-test-toolkit/skills/web-test/gate.mjs",
     "approve": "node plugins/web-test-toolkit/skills/web-test/approve.mjs",

@@ -4,6 +4,7 @@
 //   BASE_URL=https://brse.ai npx playwright test --config <plugin>/skills/test-runner/playwright.config.mjs
 //   → testDir artifacts/brse.ai/tests, outputs artifacts/brse.ai/{html-report,results.json,test-results}
 import path from 'node:path';
+import { hostOf } from '../test-designer/lib/bundle.mjs';
 import { browserChannel, playwrightOrExit } from '../test-designer/lib/playwright.mjs';
 import { requireGatesOrExit } from '../web-test/lib/approval.mjs';
 
@@ -13,10 +14,7 @@ const { defineConfig, devices } = playwrightOrExit();
 const root = process.cwd(); // the project being tested
 const base = process.env.BASE_URL;
 // host drives the per-domain artifact bundle; override with WEBTEST_HOST if needed.
-// Sanitize identically to test-designer/explore.mjs so ported hosts (localhost:3000)
-// map to the SAME folder both write/read (e.g. localhost_3000).
-const rawHost = process.env.WEBTEST_HOST || (base ? new URL(base).host : '');
-const host = rawHost.replace(/[^a-z0-9.-]/gi, '_');
+const host = hostOf(base);
 const outDir = path.join(root, 'artifacts', host); // host '' → artifacts/ (no specs found)
 // Saved sessions (login.mjs) live in artifacts/<host>/.auth/<role>.json. A spec that needs a
 // signed-in user opts in with test.use({ storageState: `${process.env.WEBTEST_AUTH_DIR}/<role>.json` });

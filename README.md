@@ -133,6 +133,7 @@ node plugins/web-test-toolkit/skills/test-designer/explore.mjs https://example.c
 node plugins/web-test-toolkit/skills/test-designer/login.mjs https://example.com --role admin --login-path /login
 node plugins/web-test-toolkit/skills/test-designer/crawl.mjs https://example.com --roles admin --login-path /login
 #     options: crawl.mjs --roles admin,user --max-pages 200 --max-minutes 15 --exclude <regex>
+#              crawl.mjs --roles anonymous  (a site with no login; no sign-in needed)
 #              explore.mjs --steps steps.json  (click through a flow before capturing)
 
 # 2 · design: the agent writes test-plan.md; every route, control and requirement covered?
@@ -282,7 +283,8 @@ node plugins/web-test-toolkit/skills/web-test/approve.mjs https://example.com G2
 The command refuses to run without an interactive terminal, asks you to type the gate (`G2`) to confirm,
 then writes the line and a record in `artifacts/<host>/.approvals/G2.json`. The agent has no terminal, so
 it cannot approve for you: when you say "duyệt" in the chat it gives you the command to run. An approved
-line typed by hand or by the agent, without a matching record, shows as 🔒 unverified and does not pass.
+line typed by hand or by the agent, without a matching record, shows as 🔒 unverified and does not pass;
+so does a file whose content changed after you approved it (the Status column and Jira keys excepted).
 On Windows run it in PowerShell or Windows Terminal (not Git Bash, which has no real terminal for Node
 or Python). A gate passes when its file is approved and verified, the previous gate passes,
 and it was approved no earlier than the previous one: approve the requirements again and the
@@ -489,11 +491,8 @@ plugins/web-test-toolkit/skills/
 ```
 
 Each script has a `*.test.mjs` beside it. `npm run test:unit` runs them all with `node --test`
-and needs no target site. The bundle-name rule (`BASE_URL` → `artifacts/<host>/`) is written
-out in three places — [`bundle.mjs`](plugins/web-test-toolkit/skills/test-designer/lib/bundle.mjs),
-[`playwright.config.mjs`](plugins/web-test-toolkit/skills/test-runner/playwright.config.mjs) and
-[`report.mjs`](plugins/web-test-toolkit/skills/test-runner/report.mjs) — so change all three together, or the
-phases will write and read different folders.
+and needs no target site. The bundle-name rule (`BASE_URL` → `artifacts/<host>/`) lives only in
+[`bundle.mjs`](plugins/web-test-toolkit/skills/test-designer/lib/bundle.mjs).
 
 ### Releasing
 
@@ -572,7 +571,7 @@ pytest framework use `pytest --browser-channel=chrome` and `save_auth_state.py -
 
 ## Requirements
 
-Node 20.12 or later (21 or later for `npm run test:unit`), Claude Code, and Google Chrome for
+Node 20.12 or later, Claude Code, and Google Chrome for
 `Tool=MCP` cases and live-page healing. `/web-test-toolkit:setup` installs Playwright and Chromium
 into the work folder. The `chrome-devtools` MCP server ships with the plugin and starts with it;
 setup adds the allow rule for its tools (`mcp__plugin_web-test-toolkit_chrome-devtools`) to the

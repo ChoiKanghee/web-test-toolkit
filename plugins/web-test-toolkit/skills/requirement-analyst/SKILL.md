@@ -90,13 +90,17 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/explore.mjs" https://brse.ai
 Writes `exploration.md` (redirects, status, console errors, failed requests, outline
 of every field/button/link), `screenshot.png` (**open and look**), `console.json`,
 `network.json`. Reach a page behind a click/login with `--steps steps.json` (array of
-`{fill|click|waitFor|goto}`).
+`{fill|click|waitFor|goto}`). Those files show the latest page explored; each page also keeps
+its own copy under `explore/<page>/`, so run it once per page that matters — `coverage.mjs`
+reads them all.
 
 **Large site, or most of it behind a login — crawl first:**
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/crawl.mjs" https://app.example.com
 ```
-Crawls as each role in `--roles` (default: one role named `default`). Each role needs a saved
+Crawls as each role in `--roles` (default: one role named `default`). A site with no login:
+`--roles anonymous`, which crawls signed out and needs no session; beside signed-in roles
+(`--roles anonymous,admin`) it shows what a guest can open. Every other role needs a saved
 session first, and the crawler never sees a password: **ask the tester for the login page path
 (for example `/login`, `/auth/sign-in`) in the chat**, then run, once per role,
 ```bash

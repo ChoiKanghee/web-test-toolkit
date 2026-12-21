@@ -196,7 +196,12 @@ def cmd_write_automation(args) -> int:
     if not _same_workbook(plan, workbook_path, "duyệt lại và ghi cột Automation"):
         return 3
     out_path = _target(workbook_path, args, "automation")
-    result = write_automation_marks(workbook_path, out_path, plan["source"]["sheet"], plan_module.workbook_marks(plan))
+    try:
+        result = write_automation_marks(workbook_path, out_path, plan["source"]["sheet"],
+                                        plan_module.workbook_marks(plan))
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 1
     print(json.dumps({
         "workbook": str(out_path),
         "sheet": plan["source"]["sheet"],

@@ -27,7 +27,7 @@ It is already wired up in [`.mcp.json`](../../../../.mcp.json):
     "chrome-devtools": {
       "command": "npx",
       "args": [
-        "-y", "chrome-devtools-mcp@latest",
+        "-y", "chrome-devtools-mcp@1.15.0",
         "--chrome-arg=--use-fake-ui-for-media-stream",
         "--chrome-arg=--auto-select-desktop-capture-source=Entire screen"
       ]

@@ -181,7 +181,20 @@ def test_a_proposal_changed_after_the_decision_needs_a_new_one(tmp_path):
 
 def test_fingerprint_ignores_status_and_review_but_not_content():
     base = dict(NEW_CASE)
-    assert G.fingerprint("new_case", base) == G.fingerprint("new_case", dict(base, status="accepted", review="x"))
-    assert G.fingerprint("new_case", base) != G.fingerprint("new_case", dict(base, priority="High"))
+    assert G.fingerprint("new_case", None, base) == G.fingerprint("new_case", None, dict(base, status="accepted", review="x"))
+    assert G.fingerprint("new_case", None, base) != G.fingerprint("new_case", None, dict(base, priority="High"))
     edit = {"field": "expected", "value": "1. a\n2. b"}
-    assert G.fingerprint("edit", edit) == G.fingerprint("edit", {"field": "expected", "value": ["a", "b"]})
+    case = {"id": "Shop_TC001"}
+    assert G.fingerprint("edit", case, edit) == G.fingerprint("edit", case, {"field": "expected", "value": ["a", "b"]})
+
+
+def test_a_decision_on_one_case_does_not_decide_the_same_edit_on_another(tmp_path):
+    edit = lambda: {"field": "priority", "value": "high", "reason": "r", "source": "inference", "status": "proposed"}
+    plan = lambda: {"test_cases": [{"id": "Shop_TC001", "proposals": [edit()]}, {"id": "Shop_TC002", "proposals": [edit()]}]}
+    plan_path = tmp_path / "test-plan.yaml"
+    decided = plan()
+    decided["test_cases"][0]["proposals"][0].update(status="accepted", decided={"by": "T", "at": "now"})
+    G.record_decisions(plan_path, decided, ["Shop_TC001#1"])
+    fresh = plan()
+    G.apply_decisions(fresh, G.load_decisions(plan_path))
+    assert [case["proposals"][0]["status"] for case in fresh["test_cases"]] == ["accepted", "proposed"]
