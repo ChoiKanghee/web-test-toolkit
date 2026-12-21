@@ -30,3 +30,7 @@ npm-debug.log*
 *.log
 blob-report/
 playwright/.cache/
+
+# --- python ---
+__pycache__/
+.pytest_cache/
