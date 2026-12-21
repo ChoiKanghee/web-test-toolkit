@@ -213,7 +213,8 @@ test('a content change after approval unverifies the gate; Status column and Jir
   const status = gateStatus(dir)[1];
   assert.equal(status.state, 'unverified');
   assert.match(status.reason, /nội dung đã đổi sau khi tester duyệt/);
-  const bug = (jira) => `# B\n\n## BUG-001: Lỗi\n**Mức độ:** Major · **Jira:** ${jira}\n`;
-  assert.equal(contentHash(bug('—')), contentHash(bug('PROJ-12')));
+  const bug = (jira, cell = '') => `# B\n\n| BUG-001 | Lỗi | Major | Mới |${cell}|\n\n## BUG-001: Lỗi\n**Mức độ:** Major · **Jira:** ${jira}\n`;
+  assert.equal(contentHash(bug('—', ' ')), contentHash(bug('PROJ-12', ' PROJ-12 ')));
+  assert.equal(contentHash(bug('—')), contentHash(bug('—', ' PROJ-12 ')));
   assert.notEqual(contentHash(bug('—')), contentHash(bug('—').replace('Major', 'Minor')));
 });
