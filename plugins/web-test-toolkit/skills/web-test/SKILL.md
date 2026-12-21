@@ -43,7 +43,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" <url> <G1|G2|G3|G4> --b
 It refuses without an interactive terminal, asks them to type the gate, then writes the line under
 the file's title (`> **Duyệt:** ✅ Đã duyệt — <name> — YYYY-MM-DD HH:mm`; pending:
 `> **Duyệt:** ⬜ Chờ duyệt`) and a record in `artifacts/<host>/.approvals/<gate>.json`. An approved
-line without a matching record is 🔒 unverified and does not pass. A gate passes when its file is
+line without a matching record, or whose file changed after approval, is 🔒 unverified and does not pass. A gate passes when its file is
 approved and verified, the previous gate passes, and it was approved no earlier than the previous one; G3 also needs every failed TC of the latest run named in
 `heal-proposal.md`. Scripts blocked by a gate exit **3** and say which gate and why.
 

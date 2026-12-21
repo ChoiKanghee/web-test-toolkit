@@ -7,10 +7,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `web-test-toolkit` is not an application — it is a **skill-driven E2E testing workflow** that
 follows a tester's four steps (requirement analysis → test design → execution → result
 analysis), each ending at a tester approval gate. The "code" is a Claude Code plugin in
-`plugins/web-test-toolkit/`: six workflow skills and a `setup` skill under `skills/`, plus the
-Node scripts they drive (`explore.mjs`, `crawl.mjs`, `login.mjs`,
+`plugins/web-test-toolkit/`: six workflow skills, the `test-case-import` skill and a `setup` skill
+under `skills/`, plus the Node scripts they drive (`explore.mjs`, `crawl.mjs`, `login.mjs`,
 `coverage.mjs`, `report.mjs`, `gate.mjs`, `bugs.mjs`) and small shared libs in
-`test-designer/lib/`, `test-runner/lib/`, `web-test/lib/` and `result-analyst/lib/`. It tests
+`test-designer/lib/`, `test-runner/lib/`, `web-test/lib/` and `result-analyst/lib/`. The workbook
+import (`test-case-import`) is Python: `python/wtt_import.py` and `python/wtt/`, tests in `python/tests/`. It tests
 *other* websites black-box, from a URL plus whatever requirement documents the tester has.
 There is no source code of the target under test here.
 
@@ -36,6 +37,8 @@ node plugins/web-test-toolkit/skills/test-designer/crawl.mjs https://example.com
 node plugins/web-test-toolkit/skills/test-designer/coverage.mjs https://example.com  # plan vs requirements + exploration -> coverage.md; exit 1 = gaps, 3 = G1 not passed
 
 npm run test:unit                                  # node --test for the skill scripts (no target site needed)
+python -m pip install -r plugins/web-test-toolkit/python/requirements.txt   # once, for the workbook import
+python -m pytest plugins/web-test-toolkit/python/tests                     # its tests
 
 # 3 EXECUTE — the agent authors artifacts/<host>/tests/*.spec.mjs, then
 BASE_URL=https://example.com npm test              # all specs for that host; refuses before G2
@@ -83,13 +86,14 @@ Gated files carry one line under their title: `> **Duyệt:** ⬜ Chờ duyệt`
 `> **Duyệt:** ✅ Đã duyệt — <name> — YYYY-MM-DD HH:mm`. `web-test/lib/approval.mjs` is the only
 reader. Only `web-test/approve.mjs`, run by the tester in their own terminal (it refuses without a
 TTY and asks them to type the gate), writes an approved line, together with
-`.approvals/<gate>.json`; an approved line without a matching record is `unverified` and does not
-pass. A gate passes when its file is approved and verified, the previous gate passes, and it was approved no
+`.approvals/<gate>.json` (name, time and a sha256 of the approved content); an approved line
+without a matching record, or whose file changed after approval, is `unverified` and does not
+pass. The hash leaves out the approval line, the plan's Status column and a bug's Jira key, which
+scripts write after approval (`contentHash` in `approval.mjs`). A gate passes when its file is approved and verified, the previous gate passes, and it was approved no
 earlier than the previous one; G3 also needs every failed TC of the latest `runs/` snapshot named
 in a `heal-proposal.md` written after that run. Blocked scripts exit **3** with the reason.
 The agent never writes "Đã duyệt" or runs an approve command; it gives the tester the command, and
-resets the line when it changes an approved file's content (the plan's Status column and a bug's
-Jira key are not content). The workbook import works the same way: `wtt_import.py approve` and
+resets the line when it changes an approved file's content (the hash catches it if it forgets). The workbook import works the same way: `wtt_import.py approve` and
 `decide` need the tester's terminal and write `artifacts/<Function>/.approvals/`. Unit tests write
 records with `web-test/lib/approval.testkit.mjs` (Node) or a pseudo-terminal (`run_cli_tty`, Python).
 
@@ -118,10 +122,10 @@ mix both. Use `MCP` for heavy dynamic DOM, canvas/drag, or anything needing live
 
 `BASE_URL` is the single knob. Its host, sanitized with `replace(/[^a-z0-9.-]/gi, '_')`, names
 the per-domain bundle `artifacts/<host>/` — so `localhost:3000` maps to `artifacts/localhost_3000/`.
-That same sanitization is duplicated in [lib/bundle.mjs](plugins/web-test-toolkit/skills/test-designer/lib/bundle.mjs) (used by explore, crawl, coverage, gate and bugs),
-[playwright.config.mjs](plugins/web-test-toolkit/skills/test-runner/playwright.config.mjs), and
-[report.mjs](plugins/web-test-toolkit/skills/test-runner/report.mjs) — if you change one, change all three or
-the phases will write and read different folders. `WEBTEST_HOST` overrides the derived host.
+The rule lives only in [lib/bundle.mjs](plugins/web-test-toolkit/skills/test-designer/lib/bundle.mjs)
+(`hostOf`, `sanitizeHost`); every script, `playwright.config.mjs` and `report.mjs` included, goes
+through it. `WEBTEST_HOST` overrides the derived host. Every script takes the site as a URL;
+`report.mjs` also accepts a bare host as its first argument.
 
 ### Plugin paths and Playwright
 
@@ -180,6 +184,12 @@ unclassified-failure check read; a TC reported twice keeps its worst result.
   (report it) from a broken script (fix it). Never "heal" a test into hiding a real bug.
 
 ## Gotchas
+
+- A bundle approved before 0.6.0 (no `.approvals/`, or records without `sha256`) shows every gate
+  🔒 unverified. The tester re-approves with `approve.mjs` G1, G2, G3, G4 in that order.
+- `.mcp.json` pins `chrome-devtools-mcp` to an exact version (it runs on every session start on
+  every tester's machine). Bump it on purpose, and check that the tool names the skills use
+  (`grep -rhoE 'chrome-devtools__[a-z_]+' plugins/*/skills`) and `--chrome-arg` still exist.
 
 - `explore.mjs` waits for `networkidle` with a 30s timeout; websocket/long-poll sites time out.
   It still captures what loaded and logs the nav error — switch such sites to chrome-devtools MCP.
