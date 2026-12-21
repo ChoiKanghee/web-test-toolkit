@@ -290,6 +290,8 @@ or Python). A gate passes when its file is approved and verified, the previous g
 and it was approved no earlier than the previous one: approve the requirements again and the
 test plan needs a new approval too. G3 also needs every failed test case classified by the
 healer. Any content change the agent makes to an approved file resets its line.
+The gates keep the agent from approving by habit or by mistake. They are not a tamper-proof
+audit trail: someone who deliberately writes the files under `.approvals/` can forge a record.
 
 `npm run status -- <url>` shows the four gates and the next step. A script blocked by a gate
 exits **3** and names the gate and the reason.
