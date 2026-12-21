@@ -345,3 +345,52 @@ def test_cli_write_in_place(tmp_path):
     assert hashlib.sha256(workbook.read_bytes()).hexdigest() != before
     assert not (work / "cases_automation.xlsx").exists()
     assert load_workbook(workbook)["001-SHP_Shop"][f"{AUTOMATION_COLUMN}12"].value == "Not Automated"
+
+
+def _with_image(path: Path) -> Path:
+    from openpyxl.drawing.image import Image
+    from PIL import Image as PILImage
+    png = path.with_suffix(".png")
+    PILImage.new("RGB", (40, 20), "red").save(png)
+    workbook = load_workbook(path)
+    workbook["001-SHP_Shop"].add_image(Image(str(png)), "S2")
+    workbook.save(path)
+    return path
+
+
+def _members(path: Path) -> list:
+    import zipfile
+    with zipfile.ZipFile(path) as archive:
+        return archive.namelist()
+
+
+def test_writing_keeps_an_embedded_image(tmp_path):
+    source = _with_image(build_workbook(tmp_path / "w.xlsx"))
+    out = tmp_path / "out.xlsx"
+    write_automation_marks(source, out, "001-SHP_Shop", {})
+    assert any(name.startswith("xl/media/") for name in _members(out))
+
+
+def test_writing_refuses_a_workbook_with_images_when_pillow_is_missing(tmp_path, monkeypatch):
+    import importlib.util
+    from wtt import workbook as W
+    source = _with_image(build_workbook(tmp_path / "w.xlsx"))
+    find_spec = importlib.util.find_spec
+    monkeypatch.setattr(W.importlib.util, "find_spec", lambda name, *a: None if name == "PIL" else find_spec(name, *a))
+    out = tmp_path / "out.xlsx"
+    with pytest.raises(ValueError, match="Pillow"):
+        write_automation_marks(source, out, "001-SHP_Shop", {})
+    assert not out.exists()
+
+
+def test_writing_an_xlsm_keeps_its_macros(tmp_path):
+    import zipfile
+    plain = build_workbook(tmp_path / "w.xlsx")
+    source = tmp_path / "w.xlsm"
+    with zipfile.ZipFile(plain) as zin, zipfile.ZipFile(source, "w") as zout:
+        for item in zin.infolist():
+            zout.writestr(item, zin.read(item.filename))
+        zout.writestr("xl/vbaProject.bin", b"fake vba")
+    out = tmp_path / "out.xlsm"
+    write_automation_marks(source, out, "001-SHP_Shop", {})
+    assert "xl/vbaProject.bin" in _members(out)

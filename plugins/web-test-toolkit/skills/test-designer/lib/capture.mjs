@@ -72,6 +72,12 @@ export async function snapshot(page, { screenshotPath } = {}) {
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0;
     };
+    // The text of the field's <label> (wrapping or for=), without the text of controls inside it.
+    const labelText = (el) => {
+      const label = el.labels?.[0]?.cloneNode(true);
+      label?.querySelectorAll('input, select, textarea, button').forEach((n) => n.remove());
+      return label?.textContent.trim() ?? '';
+    };
     const grab = (sel, kind) =>
       [...document.querySelectorAll(sel)].filter(visible).map((el) => ({
         kind,
@@ -80,6 +86,7 @@ export async function snapshot(page, { screenshotPath } = {}) {
         name: el.getAttribute('name') || el.getAttribute('id') || '',
         label:
           (el.getAttribute('aria-label') ||
+            labelText(el) ||
             el.getAttribute('placeholder') ||
             el.textContent ||
             '').trim().slice(0, 60),
@@ -135,7 +142,7 @@ export function renderExploration(result, host) {
   return `# Exploration report — ${host}
 
 - **Entered URL:** ${url}
-- **Final URL:** ${finalUrl}${finalUrl !== url ? ' _(redirected)_' : ''}
+- **Final URL:** ${finalUrl}${finalUrl !== new URL(url).href ? ' _(redirected)_' : ''}
 - **HTTP status:** ${status ?? 'n/a'}
 - **Page title:** ${title}
 - **Screenshot:** ./screenshot.png

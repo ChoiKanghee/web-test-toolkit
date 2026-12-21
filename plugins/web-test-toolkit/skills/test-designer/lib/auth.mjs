@@ -19,11 +19,15 @@ export class LoginError extends Error {
   }
 }
 
+/** The role that crawls signed out: it needs no saved session (a public site, or what guests see). */
+export const ANONYMOUS = 'anonymous';
+
 /** Where `role`'s saved session lives inside a bundle's .auth folder. */
 export const sessionPath = (stateDir, role) => path.join(stateDir, `${role}.json`);
 
 /** Roles in `roles` that have no saved session in `stateDir`. */
-export const missingSessions = (stateDir, roles) => roles.filter((role) => !existsSync(sessionPath(stateDir, role)));
+export const missingSessions = (stateDir, roles) =>
+  roles.filter((role) => role !== ANONYMOUS && !existsSync(sessionPath(stateDir, role)));
 
 /**
  * Open `loginPath` in a window of `browser` (which must be headed) and wait for the tester to
