@@ -4,13 +4,14 @@
 //   > **Duyệt:** ⬜ Chờ duyệt
 //   > **Duyệt:** ✅ Đã duyệt — <name> — YYYY-MM-DD HH:mm
 // The approved line is written only by approve.mjs, which the tester runs in a terminal and
-// confirms by typing the gate; it also writes .approvals/<gate>.json with the same name and time.
-// An approved line without that record (typed by hand, or by the agent) does not pass: its gate
-// is "unverified". A gate passes when its file is approved and verified, the previous gate
+// confirms by typing the gate; it also writes .approvals/<gate>.json with the same name and time
+// and a hash of the approved content. An approved line without that record (typed by hand, or by
+// the agent), or whose file changed after approval, does not pass: its gate is "unverified". A gate passes when its file is approved and verified, the previous gate
 // passes, and it was approved no earlier than the previous gate. G3 also needs every failed TC of the latest run named in a
 // heal-proposal.md written after that run. Scripts that must not run before a gate call
 // requireGate / requireGatesOrExit; exit code 3 means "blocked by a gate" everywhere.
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { readSnapshots } from '../../test-runner/lib/history.mjs';
@@ -50,11 +51,31 @@ export function readRecord(dir, gate) {
   }
 }
 
-/** Whether the approved line is backed by the tester's record (same gate, file, name, time). */
-export function isVerified(dir, gate, file, approval) {
+/**
+ * sha256 of what the tester approved: the file without its approval line and without the parts
+ * scripts keep up to date after approval (the plan's Status column, a bug's Jira key).
+ */
+export function contentHash(md) {
+  const text = md.normalize('NFC').replace(/\r\n/g, '\n')
+    .replace(LINE, '')
+    .replace(/^(\| TC-\d+ \|.*\| )\S+( \|)$/gm, '$1$2')
+    .replace(/(\*\*Jira:\*\*)[^·\n]*/gu, '$1');
+  return createHash('sha256').update(text).digest('hex');
+}
+
+/**
+ * Why the approved line is not backed by the tester's record (same gate, file, name, time and
+ * content), or null when it is.
+ */
+export function whyUnverified(dir, gate, file, approval, md) {
   const record = readRecord(dir, gate);
-  return Boolean(record && record.gate === gate && record.file === file
-    && record.by === approval.by && record.at === approval.at);
+  if (!record || record.gate !== gate || record.file !== file || record.by !== approval.by || record.at !== approval.at) {
+    return `${file}: dòng "Đã duyệt" không do tester xác nhận bằng approve.mjs trong terminal`;
+  }
+  if (record.sha256 !== contentHash(md)) {
+    return `${file}: nội dung đã đổi sau khi tester duyệt lúc ${approval.at} — cần review và duyệt lại`;
+  }
+  return null;
 }
 
 /** `YYYY-MM-DD HH:mm`, local time. */
@@ -94,10 +115,11 @@ export function approveGate(dir, gate, by, at = stamp()) {
     }
   }
   const name = by.trim();
-  writeFileSync(full, withApprovedLine(readFileSync(full, 'utf8'), name, at));
+  const md = withApprovedLine(readFileSync(full, 'utf8'), name, at);
+  writeFileSync(full, md);
   mkdirSync(path.join(dir, RECORD_DIR), { recursive: true });
   writeFileSync(path.join(dir, RECORD_DIR, `${gate}.json`),
-    `${JSON.stringify({ gate, file: entry.file, by: name, at }, null, 2)}\n`);
+    `${JSON.stringify({ gate, file: entry.file, by: name, at, sha256: contentHash(md) }, null, 2)}\n`);
   return { gate, file: entry.file, by: name, at };
 }
 
@@ -123,7 +145,8 @@ export function gateStatus(dir) {
     if (!existsSync(full)) {
       status.state = 'missing';
     } else {
-      const approval = parseApproval(readFileSync(full, 'utf8'));
+      const md = readFileSync(full, 'utf8');
+      const approval = parseApproval(md);
       const unclassified = gate === 'G3' ? unclassifiedFailures(dir) : [];
       if (gate === 'G3') status.unclassified = unclassified;
       if (!approval.approved) {
@@ -131,11 +154,9 @@ export function gateStatus(dir) {
         if (approval.malformed) status.reason = `${file}: dòng duyệt sai định dạng (cần "— <tên> — YYYY-MM-DD HH:mm")`;
       } else {
         Object.assign(status, { by: approval.by, at: approval.at });
-        if (!isVerified(dir, gate, file, approval)) {
-          Object.assign(status, {
-            state: 'unverified',
-            reason: `${file}: dòng "Đã duyệt" không do tester xác nhận bằng approve.mjs trong terminal`,
-          });
+        const unverified = whyUnverified(dir, gate, file, approval, md);
+        if (unverified) {
+          Object.assign(status, { state: 'unverified', reason: unverified });
         } else if (previous && previous.state !== 'approved') {
           Object.assign(status, { state: 'stale', reason: `${previous.gate} chưa qua` });
         } else if (previous && approval.at < previous.at) {

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { writeSnapshot } from '../../test-runner/lib/history.mjs';
 import {
-  GateError, PENDING_LINE, approveGate, gateStatus, nextStep, parseApproval, readRecord, requireGate,
+  GateError, PENDING_LINE, approveGate, contentHash, gateStatus, nextStep, parseApproval, readRecord, requireGate,
   unclassifiedFailures,
 } from './approval.mjs';
 import { recordApprovedLines } from './approval.testkit.mjs';
@@ -172,7 +172,8 @@ test('approveGate writes the line and the record, in gate order', () => {
   approveGate(dir, 'G2', 'B', '2026-09-28 11:00');
   assert.equal(readFileSync(path.join(dir, 'test-plan.md'), 'utf8'),
     '# P\n> **Duyệt:** ✅ Đã duyệt — B — 2026-09-28 11:00\n\nNo approval line yet.\n');
-  assert.deepEqual(readRecord(dir, 'G2'), { gate: 'G2', file: 'test-plan.md', by: 'B', at: '2026-09-28 11:00' });
+  const plan = readFileSync(path.join(dir, 'test-plan.md'), 'utf8');
+  assert.deepEqual(readRecord(dir, 'G2'), { gate: 'G2', file: 'test-plan.md', by: 'B', at: '2026-09-28 11:00', sha256: contentHash(plan) });
   assert.deepEqual(gateStatus(dir).slice(0, 2).map((s) => s.state), ['approved', 'approved']);
   assert.throws(() => approveGate(dir, 'G3', 'B'), /quality-gate\.md chưa có/);
   assert.throws(() => approveGate(dir, 'G9', 'B'), /Không có gate G9/);
@@ -194,4 +195,25 @@ test('approve.mjs refuses without a terminal and writes nothing', async () => {
   assert.match(result.stderr, /phải do tester tự chạy trong terminal/);
   assert.equal(readFileSync(path.join(dir, 'requirements.md'), 'utf8'), doc('R', PENDING_LINE));
   assert.equal(readRecord(dir, 'G1'), null);
+});
+
+test('a content change after approval unverifies the gate; Status column and Jira key do not', () => {
+  const row = (status) => `| TC-001 | REQ-001 | P0 | PW | Đăng nhập | Mở /login | Vào được | ${status} |`;
+  const dir = rawBundle({
+    'requirements.md': doc('R', PENDING_LINE),
+    'test-plan.md': `# P\n${PENDING_LINE}\n\n${row('⬜')}\n`,
+  });
+  approveGate(dir, 'G1', 'A', '2026-09-28 10:00');
+  approveGate(dir, 'G2', 'A', '2026-09-28 11:00');
+  const planPath = path.join(dir, 'test-plan.md');
+  const plan = readFileSync(planPath, 'utf8');
+  writeFileSync(planPath, plan.replace(row('⬜'), row('✅')).replaceAll('\n', '\r\n'));
+  assert.equal(gateStatus(dir)[1].state, 'approved');
+  writeFileSync(planPath, `${plan}| TC-002 | REQ-001 | P1 | PW | Thêm | x | y | ⬜ |\n`);
+  const status = gateStatus(dir)[1];
+  assert.equal(status.state, 'unverified');
+  assert.match(status.reason, /nội dung đã đổi sau khi tester duyệt/);
+  const bug = (jira) => `# B\n\n## BUG-001: Lỗi\n**Mức độ:** Major · **Jira:** ${jira}\n`;
+  assert.equal(contentHash(bug('—')), contentHash(bug('PROJ-12')));
+  assert.notEqual(contentHash(bug('—')), contentHash(bug('—').replace('Major', 'Minor')));
 });

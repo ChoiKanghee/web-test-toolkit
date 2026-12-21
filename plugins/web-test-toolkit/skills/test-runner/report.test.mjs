@@ -70,12 +70,12 @@ function bundle({ mcpTime = AFTER, plan = PLAN, heal = null, snapshots = [] } = 
   return { cwd, dir };
 }
 
-function runReport(cwd) {
+function runReport(cwd, target = 'app.test') {
   const env = { ...process.env };
   delete env.BASE_URL;
   delete env.WEBTEST_HOST;
   return new Promise((resolve) => {
-    execFile(process.execPath, [REPORT, 'app.test'], { cwd, env },
+    execFile(process.execPath, [REPORT, target], { cwd, env },
       (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
   });
 }
@@ -215,4 +215,22 @@ test('a heal proposal written after this run is kept', async () => {
   const { cwd, dir } = bundle({ heal: AFTER });
   await runReport(cwd);
   assert.equal(existsSync(path.join(dir, 'heal-proposal.md')), true);
+});
+
+test('takes a URL like the other scripts, as well as a bare host', async () => {
+  const { cwd, dir } = bundle({ mcpTime: AFTER });
+  const { code, stdout } = await runReport(cwd, 'https://app.test/login');
+  assert.equal(code, 0);
+  assert.match(stdout, /2\/3 pass/);
+  assert.ok(existsSync(path.join(dir, 'quality-gate.md')));
+});
+
+test('a broken mcp-results.json is named in one line, exit 1, nothing written', async () => {
+  const { cwd, dir } = bundle({ mcpTime: AFTER });
+  writeFileSync(path.join(dir, 'mcp-results.json'), '[{ "tc": "TC-003", ');
+  const { code, stderr } = await runReport(cwd);
+  assert.equal(code, 1);
+  assert.match(stderr, /^Không đọc được .*mcp-results\.json/);
+  assert.ok(!stderr.includes('    at '));
+  assert.equal(existsSync(path.join(dir, 'quality-gate.md')), false);
 });
