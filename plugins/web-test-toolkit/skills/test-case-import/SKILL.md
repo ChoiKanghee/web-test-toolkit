@@ -255,7 +255,11 @@ python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" write-automation artifacts/<
   and touches no other cell (formulas, results, formatting stay). If the column has no drop-down yet, one is
   added with the two values.
 - Writes to `<workbook>_automation.xlsx` next to the input by default; `--out <path>` picks another file and
-  `--in-place` overwrites the input. Use `--in-place` only when the tester asks for it.
+  `--in-place` overwrites the input, after keeping the original as `<workbook>.bak.xlsx` (`backup` in the
+  output). Use `--in-place` only when the tester asks for it.
+- Both write commands save through a temp file, so a failed save never leaves a broken workbook. Their output
+  `lost_on_save` lists what the saved copy no longer has (threaded comments, shapes, x14 drop-downs or
+  conditional formatting): when it is not empty, tell the tester before they replace the team's file with it.
 - Refuses (exit 3) when the plan is not approved, or when the workbook is not byte-for-byte the file the plan
   was imported from: re-import, review the changes and approve again first.
 - Importing the written workbook changes nothing and keeps the approval: the ticks now match the decisions.
@@ -275,6 +279,7 @@ python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" select artifacts/<Function>/
 - `--format pytest-k` prints `Persona_TC001 or Persona_TC003` for `pytest -k`. `-k` matches test names and
   parametrize ids, so a generated test must carry its workbook TC ID there (e.g. `test_Persona_TC001_...`),
   not only in a `test_id` variable. `json` adds category, priority, state and the next round.
+- No case in the scope: exit 1 and an empty list. Then run nothing — `pytest -k ""` would run every test.
 
 ## Next
 Test generation (pytest + Playwright into the framework) starts from an approved plan and only for `auto` and

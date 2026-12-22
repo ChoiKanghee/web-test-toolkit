@@ -221,7 +221,9 @@ def test_open_proposals_block_approval(plan):
     assert P.approval_blockers(plan) == [
         "Shop_TC002#1 (đề xuất sửa): đã chấp nhận nhưng chưa ghi vào workbook (write-changes, rồi import lại)."]
     by_id(plan)["Shop_TC002"]["proposals"][0]["written"] = {"file": "w_updated.xlsx", "at": "t"}
-    assert P.approval_blockers(plan) == []
+    assert P.approval_blockers(plan) == [
+        "Shop_TC002#1 (đề xuất sửa): đã ghi vào w_updated.xlsx nhưng plan chưa import lại từ file đó "
+        "(import w_updated.xlsx)."]
 
 
 def test_review_page_lists_proposals(plan):
@@ -272,7 +274,8 @@ def test_write_case_changes(tmp_path):
                                 [("Shop_TC001", "expected", ["12 products are shown."]), ("Shop_TC002", "priority", "high")],
                                 [added], {"Shop_TC001": "[AI] sửa Expected", "Shop_TC006": "[AI] case mới"})
     assert result == {"edited": [["Shop_TC001", "expected"], ["Shop_TC002", "priority"]],
-                      "added": [["Shop_TC006", 13]], "beyond_template_rows": ["Shop_TC006"]}
+                      "added": [["Shop_TC006", 13]], "beyond_template_rows": ["Shop_TC006"],
+                      "backup": None, "lost_on_save": []}
 
     sheet = load_workbook(out)[SHEET]
     assert sheet["G9"].value == "1. 12 products are shown."
@@ -317,8 +320,25 @@ def test_carry_over_keeps_open_proposals(tmp_path):
     new = build(tmp_path / "w2.xlsx")
     P.merge_review(new, old)
     assert R.carry_over(new, old) == []
-    assert [proposal["status"] for proposal in by_id(new)["Shop_TC002"]["proposals"]] == ["rejected"]
+    assert [proposal["status"] for proposal in by_id(new)["Shop_TC002"]["proposals"]] == ["rejected", "accepted"]
     assert [proposal["id"] for proposal in new["proposed_cases"]] == ["Shop_TC006", "Shop_TC007"]
+
+
+def test_carry_over_keeps_written_work_until_the_written_workbook_is_imported(tmp_path):
+    old = build(tmp_path / "w.xlsx")
+    landed = edit(status="accepted", value=list(by_id(old)["Shop_TC001"]["expected"]), written={"file": "x", "at": "t"})
+    by_id(old)["Shop_TC001"]["proposals"] = [landed]
+    by_id(old)["Shop_TC002"]["proposals"] = [edit(status="accepted", written={"file": "x", "at": "t"})]
+    old["proposed_cases"] = [new_case(status="accepted", written={"file": "x", "at": "t"})]
+    new = build(tmp_path / "w2.xlsx")  # the original workbook again, not the written one
+    P.merge_review(new, old)
+    R.carry_over(new, old)
+    assert "proposals" not in by_id(new)["Shop_TC001"], "its value is in the sheet"
+    assert [proposal["status"] for proposal in by_id(new)["Shop_TC002"]["proposals"]] == ["accepted"]
+    assert [proposal["id"] for proposal in new["proposed_cases"]] == ["Shop_TC006"]
+    assert [item for item in P.approval_blockers(new) if "chưa import lại" in item] == [
+        "Shop_TC002#1 (đề xuất sửa): đã ghi vào x nhưng plan chưa import lại từ file đó (import x).",
+        "Shop_TC006 (case mới): đã ghi vào x nhưng plan chưa import lại từ file đó (import x)."]
 
 
 # ---------- CLI ----------
