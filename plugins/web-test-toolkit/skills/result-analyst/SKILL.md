@@ -91,6 +91,11 @@ it is, that screenshots must be attached by hand from `bugs/BUG-NNN/` (never `tr
 holds the test password and tokens), and to write each Jira key
 into the bug's `**Jira:**` field (or ask you to).
 
+It also keeps the round: the approved `requirements.md`, `test-plan.md`, `quality-gate.md`,
+`bug-report.md` and the CSV it just wrote are copied to `lich-su/<YYYY-MM-DD_HHmm>/` (the G4
+approval time), once per approval. Tell the tester that folder is this round's record — the
+files at the top are overwritten by the next round.
+
 ## Gotchas
 - Exit 3 from `bugs.mjs`: G3 or G4 is not passed — it says which.
 - Exit 1: a bug misses a required field or has an unknown Mức độ / Ưu tiên / Trạng thái; fix

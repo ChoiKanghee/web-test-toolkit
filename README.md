@@ -145,7 +145,7 @@ BASE_URL=https://example.com npm test            # refuses to start before G2
 BASE_URL=https://example.com npm run gate        # quality-gate.md  →  you approve (G3)
 
 # 4 · analyse: the agent writes bug-report.md  →  you approve (G4), then
-npm run bugs -- https://example.com              # bugs.csv for Jira
+npm run bugs -- https://example.com              # bugs.csv for Jira + lich-su/ record of the round
 ```
 
 Or ask Claude Code to run the whole thing: *"test https://example.com end to end"* invokes
@@ -421,6 +421,7 @@ artifacts/example.com/
 ├── bug-report.md        # step 4, approved at G4 — bugs, recommendation
 ├── bugs/BUG-NNN/        # each bug's screenshot and trace, kept after test-results/ is emptied (attach only the screenshot to Jira: a trace holds the typed test password and tokens)
 ├── bugs.csv             # exported after G4, for Jira
+├── lich-su/<date_time>/ # each round's approved files (requirements, plan, quality gate, bug report, CSV), kept by bugs.mjs once per G4 approval
 └── html-report/         # regenerated
 ```
 

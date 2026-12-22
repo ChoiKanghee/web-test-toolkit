@@ -68,3 +68,26 @@ test('writes nothing when every bug is already imported or fixed', async () => {
   assert.match(stdout, /Không có bug nào cần xuất/);
   assert.equal(existsSync(path.join(dir, 'bugs.csv')), false);
 });
+
+test('keeps the approved files of the round in lich-su/, once per G4 approval', async () => {
+  const { cwd, dir } = bundle();
+  const round = path.join(dir, 'lich-su', '2026-09-28_1600');
+  const first = await runBugs(cwd);
+  assert.equal(first.code, 0);
+  assert.match(first.stdout, /Lịch sử: đã lưu/);
+  for (const file of ['requirements.md', 'test-plan.md', 'quality-gate.md', 'bug-report.md', 'bugs.csv']) {
+    assert.equal(readFileSync(path.join(round, file), 'utf8'), readFileSync(path.join(dir, file), 'utf8'), file);
+  }
+  writeFileSync(path.join(dir, 'bugs.csv'), 'changed later');
+  const again = await runBugs(cwd);
+  assert.doesNotMatch(again.stdout, /Lịch sử/);
+  assert.notEqual(readFileSync(path.join(round, 'bugs.csv'), 'utf8'), 'changed later');
+});
+
+test('keeps the round without bugs.csv when nothing was exported', async () => {
+  const { cwd, dir } = bundle(FIXTURE.replace('- **Jira:**\n\n**Điều kiện trước:**', '- **Jira:** APP-1\n\n**Điều kiện trước:**'));
+  await runBugs(cwd);
+  const round = path.join(dir, 'lich-su', '2026-09-28_1600');
+  assert.ok(existsSync(path.join(round, 'bug-report.md')));
+  assert.equal(existsSync(path.join(round, 'bugs.csv')), false);
+});
