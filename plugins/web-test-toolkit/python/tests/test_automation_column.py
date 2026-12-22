@@ -6,6 +6,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ from openpyxl import load_workbook
 from conftest import AUTOMATION_COLUMN, CASES, build_workbook, needs_pty, run_cli_tty
 from wtt import plan as P
 from wtt.review import render_review
-from wtt.workbook import case_column, read_workbook, write_automation_marks
+from wtt.workbook import case_column, lost_on_save, read_workbook, write_automation_marks
 
 CLI = Path(__file__).resolve().parents[1] / "wtt_import.py"
 
@@ -222,7 +223,8 @@ def test_write_marks_touches_only_the_automation_column(tmp_path):
     out = tmp_path / "out.xlsx"
     result = write_automation_marks(source, out, "001-SHP_Shop", {
         "Shop_TC001": "Automated", "Shop_TC002": "Not Automated", "Shop_TC009": "Automated"})
-    assert result == {"written": ["Shop_TC002"], "unchanged": ["Shop_TC001"], "missing": ["Shop_TC009"]}
+    assert result == {"written": ["Shop_TC002"], "unchanged": ["Shop_TC001"], "missing": ["Shop_TC009"],
+                      "backup": None, "lost_on_save": []}
 
     before = load_workbook(source)["001-SHP_Shop"]
     after = load_workbook(out)["001-SHP_Shop"]
@@ -307,7 +309,9 @@ def test_cli_import_write_select(tmp_path):
     assert [(row["id"], row["automation"], row["state"]) for row in rows] == [
         ("Shop_TC001", "auto", "passed"), ("Shop_TC002", "partial", "passed")]
     empty = run_cli("select", str(plan_path), "--scope", "retest", cwd=work)
-    assert empty.returncode == 0 and empty.stdout.strip() == "" and "Không có case Automated" in empty.stderr
+    assert empty.returncode == 1 and empty.stdout.strip() == "" and "Không có case Automated" in empty.stderr
+    empty_k = run_cli("select", str(plan_path), "--scope", "retest", "--format", "pytest-k", cwd=work)
+    assert empty_k.returncode == 1, "an empty pytest -k expression would select every test"
 
     # Importing the written workbook changes nothing: the ticks now match the approved decisions.
     again = json.loads(run_cli("import", str(work / "cases_automation.xlsx"), cwd=work).stdout)[0]
@@ -345,6 +349,23 @@ def test_cli_write_in_place(tmp_path):
     assert hashlib.sha256(workbook.read_bytes()).hexdigest() != before
     assert not (work / "cases_automation.xlsx").exists()
     assert load_workbook(workbook)["001-SHP_Shop"][f"{AUTOMATION_COLUMN}12"].value == "Not Automated"
+    backup = work / "cases.bak.xlsx"
+    assert json.loads(done.stdout)["backup"] == str(backup)
+    assert hashlib.sha256(backup.read_bytes()).hexdigest() == before, "the original is kept before overwriting"
+    assert sorted(p.name for p in work.glob("*.xlsx")) == ["cases.bak.xlsx", "cases.xlsx"], "no temp file left"
+
+
+def test_lost_on_save_names_what_openpyxl_drops(tmp_path):
+    source = build_workbook(tmp_path / "w.xlsx")
+    assert lost_on_save(source) == []
+    shaped = tmp_path / "shaped.xlsx"
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(shaped, "w") as dst:
+        for item in src.infolist():
+            dst.writestr(item, src.read(item.filename))
+        dst.writestr("xl/threadedComments/threadedComment1.xml", "<ThreadedComments/>")
+        dst.writestr("xl/drawings/drawing9.xml", '<xdr:wsDr><xdr:twoCellAnchor><xdr:sp macro="" textlink="">'
+                                                 "</xdr:sp></xdr:twoCellAnchor></xdr:wsDr>")
+    assert lost_on_save(shaped) == ["threaded comment (Excel giữ lại dạng note)", "shape / text box"]
 
 
 def _with_image(path: Path) -> Path:

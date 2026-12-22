@@ -104,6 +104,10 @@ before declaring a session done.
 
 ## Conventions (shared by all sub-skills)
 - One domain = one bundle under `artifacts/<host>/`. Nothing test-related at the work folder's root except `package.json`.
+- One session per site at a time. Never start or propose a second Claude session (a side session, a
+  parallel step) that runs scripts on the same `artifacts/<host>/`: two runs overwrite each other's
+  `results.json`, `quality-gate.md`, `runs/` and the plan's Status column. Different sites may run in parallel.
+  If the tester says another session is working on this site, stop and let that one finish.
 - REQ table columns: `REQ | Nhóm | Mô tả | Nguồn | Trạng thái | Xác nhận bởi`; Trạng thái ∈
   {Đã xác nhận, Chấp nhận tạm, Cần hỏi, Bỏ}.
 - TC table columns: `TC | REQ | P | Tool | Mô tả | Các bước | Kỳ vọng | Status`. `Tool` ∈ {PW, MCP}.

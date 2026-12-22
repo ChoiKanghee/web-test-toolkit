@@ -11,7 +11,8 @@ Three kinds of information the AI adds to imported test cases:
 3. plan['proposed_cases']  Cases missing from the workbook, with full content. Same decision and write path.
 
 Content changes reach the workbook only through a tester decision, and the plan cannot be approved while a
-proposal is still undecided or accepted but not yet written: the workbook stays the source of truth.
+proposal is still undecided, accepted but not yet written, or written but not yet imported back: the workbook
+stays the source of truth.
 """
 
 import re
@@ -210,14 +211,17 @@ def counts(plan: dict) -> dict:
 
 
 def blockers(plan: dict) -> list:
-    """Proposals that keep the plan from approval: undecided, or accepted but not written yet."""
+    """Proposals that keep the plan from approval: undecided, accepted but not written yet, or written but the
+    plan not re-imported from the written workbook (carry_over drops a written proposal once it is in the sheet)."""
     found = []
     for handle, kind, _, proposal in iter_proposals(plan):
-        if proposal.get("written"):
-            continue
         status = proposal.get("status") or "proposed"
         label = "case mới" if kind == "new_case" else "đề xuất sửa"
-        if status == "proposed":
+        if proposal.get("written"):
+            file_name = proposal["written"].get("file")
+            found.append(f"{handle} ({label}): đã ghi vào {file_name} nhưng plan chưa import lại từ file đó "
+                         f"(import {file_name}).")
+        elif status == "proposed":
             found.append(f"{handle} ({label}): tester chưa quyết định (decide --accept / --reject).")
         elif status == "accepted":
             found.append(f"{handle} ({label}): đã chấp nhận nhưng chưa ghi vào workbook (write-changes, rồi import lại).")
@@ -317,9 +321,10 @@ def mark_written(proposals: list, file_name: str, at: Optional[str] = None) -> N
 def carry_over(new_plan: dict, old_plan: Optional[dict]) -> list:
     """Keep what is still open from the previous plan after a re-import.
 
-    - Unwritten edit proposals stay on their case (decided ones keep their decision); written ones are gone:
-      their content is in the workbook now.
-    - Unwritten proposed cases stay unless the workbook now has that id. A proposed case that was written and
+    - Unwritten edit proposals stay on their case (decided ones keep their decision). A written one is gone once
+      the imported sheet holds its value; otherwise (the original workbook imported again, not the written one)
+      it stays, and blockers() asks for the written file.
+    - Proposed cases stay unless the workbook now has that id. A proposed case that was written and
       is now in the workbook passes its automation decision, review and execution to the imported case.
     Returns the ids of imported cases that came from a proposed case.
     """
@@ -331,7 +336,13 @@ def carry_over(new_plan: dict, old_plan: Optional[dict]) -> list:
     for case in new_plan["test_cases"]:
         old = old_cases.get(case["id"])
         if old:
-            kept = [proposal for proposal in old.get("proposals") or [] if not proposal.get("written")]
+            # Several written edits of one field: the last one is what write-changes put in the cell.
+            final = {proposal.get("field"): proposal.get("value") for proposal in old.get("proposals") or []
+                     if proposal.get("written")}
+            in_sheet = {field: normalized(field, current_value(case, field)) == normalized(field, value)
+                        for field, value in final.items()}
+            kept = [proposal for proposal in old.get("proposals") or []
+                    if not proposal.get("written") or not in_sheet[proposal.get("field")]]
             if kept:
                 case["proposals"] = kept
             continue
@@ -344,7 +355,7 @@ def carry_over(new_plan: dict, old_plan: Optional[dict]) -> list:
                 case["execution"] = proposed["execution"]
             landed.append(case["id"])
     existing = {case["id"] for case in new_plan["test_cases"]}
-    remaining = [proposal for proposal in old_new.values() if not proposal.get("written") and proposal.get("id") not in existing]
+    remaining = [proposal for proposal in old_new.values() if proposal.get("id") not in existing]
     if remaining:
         new_plan["proposed_cases"] = remaining
     return landed
