@@ -241,7 +241,7 @@ unclassified-failure check read; a TC reported twice keeps its worst result.
   verdict is recorded — nothing enforces it the way a Playwright fixture would.
 - `crawl.mjs` is read-only by design: it follows links only, skips URLs whose path or query
   contains logout/delete/export-style words, and aborts such requests made by pages
-  themselves. Routes found in the SPA's JS bundle go through the same filter (plus `live` and
+  themselves, to the site or its API subdomains (`sameSite` in `lib/site-map.mjs`). Routes found in the SPA's JS bundle go through the same filter (plus `live` and
   `callback`). It cannot intercept a server-side redirect to such a URL, so keep `--exclude`
   for known dangerous paths. `artifacts/<host>/.auth/<role>.json` holds live session tokens.
 - An SPA answers HTTP 200 for every URL, so the access matrix also reads the page's own API
