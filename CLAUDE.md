@@ -46,7 +46,7 @@ BASE_URL=https://example.com npm test              # all specs for that host; re
 BASE_URL=https://example.com npm run gate          # merge results -> quality-gate.md + runs/<runId>.json; exit 3 before G2
 
 # 4 ANALYSE — the agent writes bug-report.md, then after G4
-npm run bugs -- https://example.com                # -> bugs.csv for Jira; exit 3 before G3/G4, 1 = invalid bug
+npm run bugs -- https://example.com                # -> bugs.csv for Jira + lich-su/<G4 time>/; exit 3 before G3/G4, 1 = invalid bug
 
 # single spec / single test case
 BASE_URL=https://example.com npx playwright test --config plugins/web-test-toolkit/skills/test-runner/playwright.config.mjs artifacts/example.com/tests/login.spec.mjs
@@ -83,7 +83,8 @@ there until the tester approves**. `plugins/web-test-toolkit/skills/web-test/SKI
    fix in plain language (never a diff — the reader is a tester) and waits for approval**, and
    classifies every failure in `heal-proposal.md`. → **G3**
 4. **result-analyst** — writes `bug-report.md` (one bug per cause, stable ids, evidence copied
-   to `bugs/BUG-NNN/`, release recommendation). → **G4**, then `bugs.mjs` exports `bugs.csv`.
+   to `bugs/BUG-NNN/`, release recommendation). → **G4**, then `bugs.mjs` exports `bugs.csv`
+   and copies the round's approved files to `lich-su/<YYYY-MM-DD_HHmm of G4>/` (once per approval).
 
 ### Approval gates
 
