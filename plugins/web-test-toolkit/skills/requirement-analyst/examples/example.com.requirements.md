@@ -1,4 +1,4 @@
-# Phân tích requirement — brse.ai
+# Phân tích requirement — example.com
 > **Duyệt:** ⬜ Chờ duyệt
 
 > **Việc của bạn trước khi duyệt (G1)**
@@ -6,7 +6,7 @@
 > - Kiểm 2 mục "Chấp nhận tạm" (REQ-001, REQ-002): đúng là hành vi mong muốn chưa.
 > - Không có tài liệu: mọi REQ đều từ chuẩn chung hoặc suy luận.
 
-> Phân tích từ trang `https://brse.ai` (không có tài liệu requirement).
+> Phân tích từ trang `https://example.com` (không có tài liệu requirement).
 
 ## Nguồn
 | Tài liệu | Phiên bản / ngày | Ghi chú |

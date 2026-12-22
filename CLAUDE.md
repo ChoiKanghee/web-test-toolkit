@@ -77,7 +77,8 @@ there until the tester approves**. `plugins/web-test-toolkit/skills/web-test/SKI
    a status, business flows, open questions. → **G1**
 2. **test-designer** — scores risks and writes `test-plan.md` from
    `templates/test-cases.template.md`, linking each TC to REQs; `coverage.mjs` must exit 0. → **G2**
-3. **script-generator** emits one `test()` per `Tool=PW` row; **test-runner** runs the specs,
+3. **script-generator** emits one `test()` per `Tool=PW` row (for an approved workbook
+   `test-plan.yaml`: one pytest test per `auto`/`partial` case, in the tester's framework); **test-runner** runs the specs,
    drives `Tool=MCP` rows itself via chrome-devtools MCP, and `report.mjs` merges both into the
    gate decision; **self-healer** (only on failure) diagnoses on the live page, **explains each
    fix in plain language (never a diff — the reader is a tester) and waits for approval**, and

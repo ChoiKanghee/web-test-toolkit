@@ -1,15 +1,15 @@
-# Test plan — brse.ai
+# Test plan — example.com
 > **Duyệt:** ⬜ Chờ duyệt
 
 > **Việc của bạn trước khi duyệt (G2)**
 > - Kiểm 3 TC P0 (TC-001, TC-002, TC-004) có đúng là luồng quan trọng nhất.
 > - REQ-005 (khoá tài khoản) đang chờ PO nên chưa có TC.
 
-> Thiết kế từ `requirements.md` và khảo sát `https://brse.ai` (see ./exploration.md).
+> Thiết kế từ `requirements.md` và khảo sát `https://example.com` (see ./exploration.md).
 > Method: black-box, risk-based. Status: ⬜ chưa chạy · ✅ pass · ❌ fail · ⏭️ skip
 
 ## Phạm vi & môi trường
-- Target: `https://brse.ai` (redirect → `/login`)
+- Target: `https://example.com` (redirect → `/login`)
 - Môi trường: production (login page, công khai)
 - Tài khoản test: chưa có → chỉ phủ phần công khai (login + validation). Có tài khoản thì mở rộng các flow bên trong.
 
@@ -31,7 +31,7 @@
 
 | TC | REQ | P | Tool | Mô tả | Các bước | Kỳ vọng | Status |
 |------|------|----|------|--------------------------|------------------------------|-----------------------------------------------|--------|
-| TC-001 | REQ-001 | P0 | PW | Redirect trang chủ → login | 1. Mở / | Ở `/login`, title chứa "BrSE.ai", có heading "Sign in" | ⬜ |
+| TC-001 | REQ-001 | P0 | PW | Redirect trang chủ → login | 1. Mở / | Ở `/login`, title chứa "Example", có heading "Sign in" | ⬜ |
 | TC-002 | REQ-002 | P0 | PW | Form login đủ thành phần | 1. Mở /login | Có ô Email, ô Password, nút "Sign in" | ⬜ |
 | TC-003 | REQ-002 | P1 | PW | Ô nhập giữ giá trị | 1. Gõ email; 2. Gõ password | Hai ô giữ đúng giá trị vừa nhập | ⬜ |
 | TC-004 | REQ-003 | P0 | PW | Đăng nhập sai bị chặn | 1. Nhập sai; 2. Bấm Sign in | Vẫn ở `/login` (không vào dashboard) | ⬜ |

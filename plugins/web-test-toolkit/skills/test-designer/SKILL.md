@@ -8,7 +8,7 @@ workflow. Input: `artifacts/<host>/requirements.md` approved at gate **G1**, plu
 evidence of step 1. Output: `artifacts/<host>/test-plan.md` — a table the tester edits and
 approves (gate **G2**), that script-generator and test-runner consume downstream.
 
-Run from the tester's work folder. `<host>` = the URL's host (e.g. `brse.ai`).
+Run from the tester's work folder. `<host>` = the URL's host (e.g. `example.com`).
 
 ## Start
 ```bash
@@ -85,7 +85,7 @@ Icon-only controls cannot be matched by name; they are listed under "Unlabeled c
 to check by hand. The check only knows what exploration recorded: what sits behind a click is
 still yours to find.
 
-Worked example: `examples/brse.ai.plan.md`.
+Worked example: `examples/example.com.plan.md`.
 
 ## Hand off (G2)
 Once `coverage.mjs` exits 0, tell the tester in plain Vietnamese: how many cases per priority,

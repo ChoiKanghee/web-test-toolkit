@@ -1,8 +1,8 @@
 // Playwright config for the web-test workflow (test-runner skill).
 // Everything for a target site lives under artifacts/<host>/ — specs, reports,
 // results. The host is derived from BASE_URL so one run = one domain bundle:
-//   BASE_URL=https://brse.ai npx playwright test --config <plugin>/skills/test-runner/playwright.config.mjs
-//   → testDir artifacts/brse.ai/tests, outputs artifacts/brse.ai/{html-report,results.json,test-results}
+//   BASE_URL=https://example.com npx playwright test --config <plugin>/skills/test-runner/playwright.config.mjs
+//   → testDir artifacts/example.com/tests, outputs artifacts/example.com/{html-report,results.json,test-results}
 import path from 'node:path';
 import { hostOf } from '../test-designer/lib/bundle.mjs';
 import { browserChannel, playwrightOrExit } from '../test-designer/lib/playwright.mjs';

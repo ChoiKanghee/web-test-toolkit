@@ -81,8 +81,8 @@ What to look for beyond the automatic issues:
    the value: ask for it (`need_info`) or check only what is concrete (`partial`).
 3. **Test data**: data marked "Cần chuẩn bị / Cần bổ sung" that a script can generate (large file, wrong
    extension, long file name, random non-matching keyword, emoji text) does not block `auto`; say what will be
-   generated. Data whose content needs human judgement (a PDF with insufficient persona information) → `need_info`.
-4. **Shared state between cases** (`depends_on`, preconditions about the database such as "no persona created in
+   generated. Data whose content needs human judgement (a PDF whose content a person must judge sufficient) → `need_info`.
+4. **Shared state between cases** (`depends_on`, preconditions about the database such as "no document uploaded in
    the last 24h"): note the fixture or isolated data the case needs; conflicting data requirements → `need_info`.
 5. **Cases that failed before with a Bug ID** are regression checks for that bug: mention it in `review`.
 
@@ -124,10 +124,10 @@ case's steps against what is on the page. Requirement documents the tester point
 A mapping with any of these keys, written for the code generator:
 ```yaml
 execution:
-  navigation: "/persona -> Step 1 (mode データから作成)"
-  locators: {dropzone: "getByText('PDFをドロップ')", create: "getByRole('button', {name: 'ペルソナを作成'})"}
+  navigation: "/documents -> tab アップロード"
+  locators: {dropzone: "getByText('PDFをドロップ')", create: "getByRole('button', {name: 'アップロード'})"}
   data: "Generate a 6 MB PDF in the fixture (FILE-NG-01)."
-  fixtures: "Fresh session per test; delete created personas in teardown."
+  fixtures: "Fresh session per test; delete uploaded documents in teardown."
   checks: ["Expected 1 -> toHaveText on the file name", "Expected 2 -> dropzone is disabled"]
   notes: "Generation takes up to 60 s: wait on the result card, not on a timeout."
 ```
@@ -139,10 +139,10 @@ running it needs a different expected result or extra steps, that is a proposal.
 ```yaml
 proposals:
   - field: expected            # title | category | preconditions | steps | test_data | expected | priority
-    value: ["Title hiển thị 'ペルソナインタビュー'.", "Title không thay đổi khi chuyển Step."]
+    value: ["Title hiển thị 'ドキュメント管理'.", "Title không thay đổi khi chuyển Step."]
     reason: "'đúng nội dung thiết kế' chưa đo được bằng code."
     source: site               # document | site | inference
-    evidence: "explore https://<host>/persona, Step 1–3"
+    evidence: "explore https://<host>/documents, Step 1–3"
     status: proposed
 ```
 - `value` is the whole new content of that field (a list for preconditions / steps / expected).
@@ -156,10 +156,10 @@ proposals:
 ### 3. `proposed_cases` on the plan
 ```yaml
 proposed_cases:
-  - id: Persona_TC070           # next_free_id from `report`; never a deleted number in a gap
-    category: "1. ペルソナ作成"   # an existing category of the sheet where one fits
+  - id: Document_TC070           # next_free_id from `report`; never a deleted number in a gap
+    category: "1. アップロード"   # an existing category of the sheet where one fits
     title: "Upload file không phải PDF bị từ chối"
-    preconditions: ["Đang ở Step 1, mode データから作成, dropzone rỗng"]
+    preconditions: ["Đang ở Step 1, tab アップロード, dropzone rỗng"]
     steps: ["Kéo-thả 1 file .docx vào dropzone."]
     test_data: "File .docx bất kỳ (tool sinh)"
     expected: ["Hiển thị lỗi định dạng.", "Dropzone vẫn rỗng."]
@@ -168,7 +168,7 @@ proposed_cases:
     review: "Sinh file .docx trong fixture."
     reason: "Spec chỉ cho phép PDF; chưa có case negative cho định dạng."
     source: document
-    evidence: "Spec Persona §2.1"
+    evidence: "Spec Document §2.1"
     status: proposed
 ```
 Add a case only for a risk no existing case covers: a requirement with no case, a control or route found on
@@ -184,7 +184,7 @@ The tester decides **in a terminal** (`decide` refuses without one, asks the tes
 proposals, and records the decision in `.approvals/decisions.json`). The name is asked the first time and
 remembered in `artifacts/.tester.json`; `--by "<name>"` changes it:
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" decide artifacts/<Function>/test-plan.yaml Persona_TC001#1 Persona_TC070 --accept
+python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" decide artifacts/<Function>/test-plan.yaml Document_TC001#1 Document_TC070 --accept
 python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" decide artifacts/<Function>/test-plan.yaml all --reject [--note "..."]
 ```
 Hand it over as for `approve` below: in the Claude desktop app start it in the tester's Terminal panel (work
@@ -279,12 +279,13 @@ python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" select artifacts/<Function>/
 - Only cases decided `auto` / `partial` (ticked Automated). Refuses (exit 3) while the plan is not approved.
 - `--scope all` (default) every Automated case, for a regression run; `pending` the ones without a final
   result yet (not run, in progress, retest); `retest` the Failed / Blocked ones waiting for the next round.
-- `--format pytest-k` prints `Persona_TC001 or Persona_TC003` for `pytest -k`. `-k` matches test names and
-  parametrize ids, so a generated test must carry its workbook TC ID there (e.g. `test_Persona_TC001_...`),
+- `--format pytest-k` prints `Document_TC001 or Document_TC003` for `pytest -k`. `-k` matches test names and
+  parametrize ids, so a generated test must carry its workbook TC ID there (e.g. `test_Document_TC001_...`),
   not only in a `test_id` variable. `json` adds category, priority, state and the next round.
 - No case in the scope: exit 1 and an empty list. Then run nothing — `pytest -k ""` would run every test.
 
 ## Next
-Test generation (pytest + Playwright into the framework) starts from an approved plan and only for `auto` and
-`partial` cases; execution runs the list from `select`. Results are written back to the workbook result columns
+Test generation starts from the approved plan and only for `auto` and `partial` cases: run
+**script-generator** (section "From a workbook plan"), which writes pytest + Playwright tests into the
+framework. Execution runs the list from `select`. Results are written back to the workbook result columns
 only after gate G4.
