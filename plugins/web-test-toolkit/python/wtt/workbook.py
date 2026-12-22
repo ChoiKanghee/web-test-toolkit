@@ -10,7 +10,9 @@ This module writes only two things, each after a tester decision: the Automation
 
 import importlib.util
 import math
+import os
 import re
+import shutil
 import unicodedata
 import zipfile
 from copy import copy
@@ -278,6 +280,44 @@ def _load_for_writing(path: Path):
     return load_workbook(path, data_only=False, keep_vba=Path(path).suffix.lower() == ".xlsm")
 
 
+# What openpyxl cannot carry through a save, found by what the file holds.
+_LOST_ON_SAVE = (
+    ("threaded comment (Excel giữ lại dạng note)", lambda name, xml: name.startswith("xl/threadedComments/")),
+    ("shape / text box", lambda name, xml: name.startswith("xl/drawings/drawing") and re.search(r"<xdr:sp[\s>]", xml)),
+    ("drop-down trỏ sang sheet khác (x14)", lambda name, xml: name.startswith("xl/worksheets/") and "x14:dataValidation" in xml),
+    ("định dạng có điều kiện mở rộng (x14)",
+     lambda name, xml: name.startswith("xl/worksheets/") and "x14:conditionalFormatting" in xml),
+)
+
+
+def lost_on_save(path: Path) -> list:
+    """What saving `path` through openpyxl drops, in words for the tester."""
+    found = []
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            xml = archive.read(name).decode("utf-8", "ignore") if name.endswith(".xml") else ""
+            found += [label for label, holds in _LOST_ON_SAVE if label not in found and holds(name, xml)]
+    return found
+
+
+def _save(workbook, path: Path, out_path: Path) -> dict:
+    """Save without ever leaving a half-written file: write a temp file next to the target, then swap it in.
+    Writing over the source (--in-place) keeps the original as <name>.bak<suffix> first."""
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    backup = None
+    if out_path.exists() and out_path.resolve() == Path(path).resolve():
+        backup = out_path.with_name(f"{out_path.stem}.bak{out_path.suffix}")
+        shutil.copy2(out_path, backup)
+    temp = out_path.with_name(f".{out_path.stem}.tmp{out_path.suffix}")
+    try:
+        workbook.save(temp)
+        os.replace(temp, out_path)
+    finally:
+        temp.unlink(missing_ok=True)
+    return {"backup": str(backup) if backup else None, "lost_on_save": lost_on_save(path)}
+
+
 def write_automation_marks(path: Path, out_path: Path, sheet_name: str, marks: dict) -> dict:
     """Write Automated / Not Automated into the sheet's Automation column, by TC ID.
 
@@ -324,8 +364,7 @@ def write_automation_marks(path: Path, out_path: Path, sheet_name: str, marks: d
         validation.add(f"{letter}{layout.first_data_row}:{letter}{last_row}")
         ws.add_data_validation(validation)
 
-    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-    workbook.save(out_path)
+    result.update(_save(workbook, path, out_path))
     return result
 
 
@@ -463,6 +502,5 @@ def write_case_changes(path: Path, out_path: Path, sheet_name: str, edits: list,
         if current is None or current < needed:
             ws.row_dimensions[row].height = needed
 
-    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-    workbook.save(out_path)
+    result.update(_save(workbook, path, out_path))
     return result

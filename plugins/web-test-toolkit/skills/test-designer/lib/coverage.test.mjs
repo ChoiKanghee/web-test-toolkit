@@ -101,6 +101,13 @@ test('checkCoverage: controls match by label; links also by a covered target rou
   assert.deepEqual(result.gaps.map((g) => g.label ?? g.route), ['/settings', 'React Plus']);
 });
 
+test('checkCoverage matches a control label as whole words, not inside another word', () => {
+  const plan = parsePlan('| TC-001 | REQ-001 | P1 | PW | Đăng nhập bằng Google | Bấm "Lưu" | Vào trang chủ | ⬜ |');
+  const outline = { page: '/', fields: [], buttons: ['Go', 'Lưu', 'In'], links: [] };
+  const result = checkCoverage({ routes: [], outlines: [outline], plan, origin: ORIGIN });
+  assert.deepEqual(result.controls.map((c) => [c.label, c.covered]), [['Go', false], ['Lưu', true], ['In', false]]);
+});
+
 test('checkCoverage lists a control once even when many pages repeat it', () => {
   const again = parseOutline(OUTLINE.replaceAll('/history', '/upcoming'));
   const result = checkCoverage({ routes: [], outlines: [parseOutline(OUTLINE), again], plan: parsePlan(PLAN), origin: ORIGIN });

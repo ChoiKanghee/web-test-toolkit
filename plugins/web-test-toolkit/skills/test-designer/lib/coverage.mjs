@@ -125,8 +125,9 @@ export function checkCoverage({ routes, outlines, plan, origin, requirements = [
     for (const { label, href } of outline.links) add('link', label, outline.page, href);
   }
   const controlResults = [...controls.values()].map(({ hrefs, ...control }) => {
-    const needle = normalize(control.label);
-    const result = { ...control, ...verdict((text) => text.includes(needle)) };
+    // Whole words only: a "Go" button is not covered by a TC that mentions Google.
+    const needle = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(normalize(control.label))}(?![\\p{L}\\p{N}])`, 'u');
+    const result = { ...control, ...verdict((text) => needle.test(text)) };
     if (!result.covered && hrefs.some(targetCovered)) result.covered = true;
     return result;
   });

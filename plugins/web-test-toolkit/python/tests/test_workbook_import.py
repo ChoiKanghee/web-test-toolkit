@@ -53,6 +53,9 @@ def test_split_numbered():
     assert P.split_numbered("1. a\n2. b\n   more") == ["a", "b\nmore"]
     assert P.split_numbered("no numbers") == ["no numbers"]
     assert P.split_numbered(None) == []
+    assert P.split_numbered("5.5MB以上のファイルはエラー") == ["5.5MB以上のファイルはエラー"]
+    assert P.split_numbered("1. Upload\n2.5MB is the limit") == ["Upload\n2.5MB is the limit"]
+    assert P.split_numbered("１．ログイン\n２．検索") == ["ログイン", "検索"]
 
 
 def test_plan_content(plan):
