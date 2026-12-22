@@ -234,3 +234,26 @@ test('a broken mcp-results.json is named in one line, exit 1, nothing written', 
   assert.ok(!stderr.includes('    at '));
   assert.equal(existsSync(path.join(dir, 'quality-gate.md')), false);
 });
+
+test('the gate decision and its exit code follow the priority thresholds', async () => {
+  const cases = [
+    // [why, Playwright specs, MCP status of TC-003 (P1), decision, exit code]
+    ['a P0 failure blocks the release', [['TC-001 [P0] login', 'failed']], 'passed', 'FAIL', 1],
+    ['a skipped P0 is unverified, not broken', [['TC-001 [P0] login', 'skipped']], 'passed', 'BLOCKED', 2],
+    ['P1 below 95% raises concerns', [['TC-001 [P0] login', 'passed']], 'failed', 'CONCERNS', 0],
+    ['everything passes', [['TC-001 [P0] login', 'passed'], ['TC-002 [P2] headers', 'passed']], 'passed', 'PASS', 0],
+  ];
+  for (const [why, specs, mcpStatus, decision, exit] of cases) {
+    const { cwd, dir } = bundle();
+    writeFileSync(path.join(dir, 'results.json'), JSON.stringify({
+      stats: { startTime: RUN_START.toISOString() },
+      suites: [{ file: 'a.spec.mjs', specs: specs.map(([title, status]) => spec(title, status)) }],
+    }));
+    const mcp = path.join(dir, 'mcp-results.json');
+    writeFileSync(mcp, JSON.stringify([{ tc: 'TC-003', prio: 'P1', status: mcpStatus, title: 'Live', note: 'n' }]));
+    utimesSync(mcp, AFTER, AFTER);
+    const { code } = await runReport(cwd);
+    assert.equal(code, exit, why);
+    assert.match(gateMd(dir), new RegExp(`^# Quality gate — ${decision} `), why);
+  }
+});

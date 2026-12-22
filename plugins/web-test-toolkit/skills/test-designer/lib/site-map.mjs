@@ -24,14 +24,16 @@ export function classifyAccess(visit) {
 const siteOf = (hostname) => (/^[\d.]+$|:/.test(hostname) ? hostname : hostname.split('.').slice(-2).join('.'));
 const REFUSALS = new Set([401, 403, 404]);
 
+/** True when `url` belongs to the same site as `origin` (api.app.test and app.test are one site). */
+export const sameSite = (url, origin) => siteOf(new URL(url).hostname) === siteOf(new URL(origin).hostname);
+
 /**
  * The first 401/403/404 that a page's own API (a fetch or XHR to the same site) answered while
  * the page loaded, or null. Assets that 404 and other sites' calls are not refusals.
  */
 export function apiDenial(network, origin) {
-  const site = siteOf(new URL(origin).hostname);
   const refusal = network.find((r) => (r.type === 'fetch' || r.type === 'xhr')
-    && REFUSALS.has(r.status) && siteOf(new URL(r.url).hostname) === site);
+    && REFUSALS.has(r.status) && sameSite(r.url, origin));
   return refusal ? refusal.status : null;
 }
 

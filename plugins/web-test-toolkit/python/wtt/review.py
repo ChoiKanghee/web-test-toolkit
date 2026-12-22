@@ -1,5 +1,7 @@
 """Render the tester-facing review page (import-review.md) from a plan."""
 
+import yaml
+
 from wtt import proposals as P
 from wtt.plan import (AUTOMATED, AUTOMATION_VALUES, ERROR, INFO, NOT_AUTOMATED, WARNING, approval_blockers,
                       approval_state, decision_mark)
@@ -262,10 +264,18 @@ def render_review(plan: dict, approval: tuple = None) -> str:
     return "\n".join(lines)
 
 
+class _IndentedLists(yaml.SafeDumper):
+    """List items indented under their key, as in the framework's functions.yaml."""
+
+    def increase_indent(self, flow=False, indentless=False):
+        return super().increase_indent(flow, False)
+
+
 def functions_yaml_snippet(plan: dict) -> str:
-    """Entry for the framework's resources/functions.yaml."""
+    """Entry for the framework's resources/functions.yaml, under `functions:`. Dumped, not concatenated:
+    a name like "ログイン: 管理者" or a category like "#2 詳細" must stay valid YAML."""
     function = plan["function"]
-    lines = [f"  {function['name']}:", f"    name: {function.get('display_name') or function['name']}",
-             f"    sheet: {plan['source']['sheet']}", "    categories:"]
-    lines.extend(f"      - {category}" for category in function["categories"])
-    return "\n".join(lines) + "\n"
+    entry = {function["name"]: {"name": function.get("display_name") or function["name"],
+                                "sheet": plan["source"]["sheet"], "categories": list(function["categories"])}}
+    text = yaml.dump(entry, Dumper=_IndentedLists, allow_unicode=True, sort_keys=False, width=1000)
+    return "".join(f"  {line}" for line in text.splitlines(keepends=True))

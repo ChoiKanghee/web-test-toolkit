@@ -205,11 +205,14 @@ python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" import <workbook>_updated.xl
   rows above), the Automation tick of a new case from its `automation`, and one line in the Note column per
   case (`[AI <date>] <tester> duyệt sửa: Expected Result (nguồn: site).`). Default output
   `<workbook>_updated.xlsx`; `--out` / `--in-place` as for `write-automation`. It refuses (exit 3) a workbook
-  that changed since the import.
+  that changed since the import, and (exit 1, nothing written) an edit to a cell merged over several cases,
+  such as a Category merged down a group: the tester changes that one by hand in Excel. On import, a merged
+  cell's value counts for every case it spans.
 - Then import the written file. Edited cases count as changed: their automation decision is reset and must be
   reviewed again. A new case keeps the automation, review and execution of its proposal. Rejected proposals stay
   in the plan so they are not proposed again.
-- The plan cannot be approved while a proposal is undecided, or accepted but not yet written.
+- The plan cannot be approved while a proposal is undecided, accepted but not yet written, or written but the
+  written workbook not imported yet.
 
 ## 3. Hand over to the tester (gate)
 Tell the tester, in a few lines: counts per automation value, the `need_info` cases with what is needed, the
