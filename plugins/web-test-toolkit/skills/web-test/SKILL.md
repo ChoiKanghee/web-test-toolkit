@@ -28,6 +28,9 @@ plan approval gate (`wtt_import.py verify` must exit 0 before any test is genera
 (e.g. `Persona_TC001`) is kept as the test ID everywhere. When the tester wants the AI to add to their cases
 (how to run them, clearer expected results, missing cases), test-case-import covers that too: content changes
 are proposals the tester accepts before they are written into the workbook.
+**A spec, mockup, document file or document link in the chat, at any step:** save it as requirement-analyst's
+"Saving documents" says (`artifacts/<host>/requirements/`, dated, secrets hidden), then go back to step 1 for the REQs it
+changes — a changed `requirements.md` needs G1 again, and the later gates after it.
 **Stop at every gate.** Inside step 3, loop test-runner ↔ self-healer until every remaining
 failure is a confirmed real bug.
 

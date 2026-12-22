@@ -67,7 +67,11 @@ there until the tester approves**. `plugins/web-test-toolkit/skills/web-test/SKI
 `checklist.md` the exit criteria.
 
 1. **requirement-analyst** — reads the documents the tester points to (any path they name in the
-   chat, or `artifacts/<host>/requirements/`; read in place, never copied), runs
+   chat, or `artifacts/<host>/requirements/`; a folder is read in place; a single file, pasted
+   spec, mockup or document link (Figma, Confluence… as a `.md` with the URL and its text) is saved there as `YYYY-MM-DD_<name>.<ext>`, never overwritten, secrets in
+   pasted text hidden; only the newest date of a name is a source; after G1 was approved once,
+   only documents changed since that approval are read; "dọn tài liệu" moves old versions to
+   `requirements/cu/`, never deletes), runs
    `explore.mjs` / `crawl.mjs` (evidence: `exploration.md`, `screenshot.png`, `console.json`,
    `network.json`, `crawl/`), and writes `requirements.md`: testable `REQ-NNN`s with a source and
    a status, business flows, open questions. → **G1**
