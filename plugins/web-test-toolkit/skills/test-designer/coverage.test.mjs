@@ -117,6 +117,17 @@ test('exits 1 when requirements.md has no readable requirement table', async () 
   assert.match(stderr, /không có bảng Requirement/);
 });
 
+test('exits 1 with one line when crawl/site-map.json is broken', async () => {
+  const { cwd, dir } = bundle();
+  writeFileSync(path.join(dir, 'test-plan.md'), planWith('| TC-001 | REQ-001 | P0 | PW | Login | 1. Mở /login | Vào | ⬜ |'));
+  mkdirSync(path.join(dir, 'crawl'), { recursive: true });
+  writeFileSync(path.join(dir, 'crawl', 'site-map.json'), '{ "templates": [');
+  const { code, stderr } = await runCoverage(cwd);
+  assert.equal(code, 1);
+  assert.match(stderr, /site-map\.json hỏng .*chạy lại crawl\.mjs/);
+  assert.doesNotMatch(stderr, /at JSON\.parse/);
+});
+
 test('a requirement with no TC is a gap', async () => {
   const { cwd, dir } = bundle();
   writeFileSync(path.join(dir, 'test-plan.md'), planWith(

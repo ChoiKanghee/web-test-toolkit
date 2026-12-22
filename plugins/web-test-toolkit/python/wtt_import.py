@@ -84,13 +84,26 @@ def cmd_import(args) -> int:
         print(str(error), file=sys.stderr)
         return 1
 
-    results = []
+    built = []
     for sheet in raw.case_sheets:
         if not sheet.cases:
             print(f"Bỏ qua sheet '{sheet.name}': không có test case.", file=sys.stderr)
             continue
         new_plan = plan_module.build_plan(raw, sheet)
-        name = new_plan["function"]["name"] or sheet.name
+        built.append((sheet, new_plan, new_plan["function"]["name"] or sheet.name))
+    # Two sheets of one function would write the same artifacts/<Function>/: the second would replace the first.
+    sheets_of = {}
+    for sheet, _, name in built:
+        sheets_of.setdefault(name, []).append(sheet.name)
+    shared = {name: sheets for name, sheets in sheets_of.items() if len(sheets) > 1}
+    if shared:
+        for name, sheets in shared.items():
+            print(f"Các sheet {', '.join(repr(s) for s in sheets)} cùng chức năng '{name}': import từng sheet "
+                  f"(--sheet \"<tên sheet>\" --out <thư mục khác>), không ghi gì.", file=sys.stderr)
+        return 1
+
+    results = []
+    for sheet, new_plan, name in built:
         plan_path = Path(args.out) / name / "test-plan.yaml"
 
         old_plan = None
@@ -158,7 +171,8 @@ def cmd_approve(args) -> int:
     if not by:
         print("Cần tên người duyệt. Đã huỷ, không ghi gì.", file=sys.stderr)
         return 3
-    function = plan["function"]["name"]
+    # No id follows <Function>_TC<NNN>: the tester types the sheet name, as import names the folder.
+    function = plan["function"]["name"] or plan["source"]["sheet"]
     summary = plan["summary"]
     automation = ", ".join(f"{key}: {value}" for key, value in summary["by_automation"].items())
     print(f"Duyệt test plan {function} ({plan['source']['file']} / {plan['source']['sheet']}), "
@@ -273,7 +287,7 @@ def cmd_decide(args) -> int:
     return 0
 
 
-def _source_label(proposals: list) -> str:
+def _source_label(proposals: list) -> tuple:
     sources = sorted({proposal.get("source") for proposal in proposals if proposal.get("source")})
     deciders = sorted({(proposal.get("decided") or {}).get("by") for proposal in proposals if proposal.get("decided")})
     return f"nguồn: {', '.join(sources)}", ", ".join(deciders)
