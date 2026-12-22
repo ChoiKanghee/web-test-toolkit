@@ -226,8 +226,8 @@ test('the tester name is remembered under artifacts/, and only site bundles coun
   assert.equal(rememberedTester(root), 'Nguyễn Văn A');
   mkdirSync(path.join(root, 'app.test'));
   writeFileSync(path.join(root, 'app.test', 'requirements.md'), doc('R', PENDING_LINE));
-  mkdirSync(path.join(root, 'Persona')); // a workbook import: test-plan.yaml, no gated .md
-  writeFileSync(path.join(root, 'Persona', 'test-plan.yaml'), 'function: {}\n');
+  mkdirSync(path.join(root, 'Document')); // a workbook import: test-plan.yaml, no gated .md
+  writeFileSync(path.join(root, 'Document', 'test-plan.yaml'), 'function: {}\n');
   mkdirSync(path.join(root, 'empty.test'));
   assert.deepEqual(siteBundles(root), ['app.test']);
   assert.deepEqual(siteBundles(path.join(root, 'missing')), []);

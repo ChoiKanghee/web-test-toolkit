@@ -11,7 +11,7 @@ Run from the tester's work folder. `BASE_URL` sets the target and resolves `arti
 
 ## Start
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/gate.mjs" https://brse.ai
+node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/gate.mjs" https://example.com
 ```
 G2 must show ✅: `playwright test` and `report.mjs` refuse to run before it (exit 3, naming the gate).
 Run `Tool=MCP` cases only after this check too.
@@ -39,7 +39,7 @@ them to sign in in the window that opens. Specs pick the session up themselves (
 
 **A · Playwright cases (`Tool=PW`)** — the generated specs:
 ```bash
-BASE_URL=https://brse.ai npx playwright test --config "${CLAUDE_PLUGIN_ROOT}/skills/test-runner/playwright.config.mjs"
+BASE_URL=https://example.com npx playwright test --config "${CLAUDE_PLUGIN_ROOT}/skills/test-runner/playwright.config.mjs"
 ```
 Config derives the host from `BASE_URL` → runs `artifacts/<host>/tests`, writes
 `artifacts/<host>/{results.json,html-report,test-results}`.
@@ -93,7 +93,7 @@ run instructions so it is not forgotten on a re-run.
 
 ## Gate + report back to the user
 ```bash
-BASE_URL=https://brse.ai node "${CLAUDE_PLUGIN_ROOT}/skills/test-runner/report.mjs"
+BASE_URL=https://example.com node "${CLAUDE_PLUGIN_ROOT}/skills/test-runner/report.mjs"
 ```
 `report.mjs` merges `results.json` + `mcp-results.json` → writes
 `artifacts/<host>/quality-gate.md` (in Vietnamese, for the tester) and prints a summary. It
@@ -157,7 +157,7 @@ yourself. Wait until `gate.mjs` shows G3 ✅, then hand over to `result-analyst`
   disabled). **Fix:** the plugin's `.mcp.json` launches Chrome with
   `--chrome-arg=--use-fake-ui-for-media-stream` and
   `--chrome-arg=--auto-select-desktop-capture-source=Entire screen`, which was measured to
-  carry dev.brse.ai's TC-023 from `Starting...` to the live meeting UI in ~1s. Flags apply
+  carry a staging site's meeting case from `Starting...` to the live meeting UI in ~1s. Flags apply
   only when the MCP server launches Chrome itself, and **only from the next session** —
   servers load at session start. The stream is synthetic, and auto-accept kills any
   "user denies permission" case. Details, the measurement table and the reusable probes:

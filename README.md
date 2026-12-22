@@ -204,7 +204,7 @@ Teams that already keep test cases in the team workbook (.xlsx, 結合テスト�
 instead of steps 1–2. The **test-case-import** skill:
 
 1. imports every test case sheet (and the TestData sheet) into `artifacts/<Function>/test-plan.yaml`, keeping the
-   workbook TC ID (`Persona_TC001`) as the test ID everywhere;
+   workbook TC ID (`Document_TC001`) as the test ID everywhere;
 2. flags what blocks automation: missing required columns, unknown or not-ready test data, example values,
    expected results that cannot be measured, contradictions, dependencies between cases;
 3. records a decision per case, `auto` / `partial` / `manual` / `need_info`, with the reason, starting from
@@ -223,23 +223,23 @@ instead of steps 1–2. The **test-case-import** skill:
 ```bash
 python -m pip install -r plugins/web-test-toolkit/python/requirements.txt      # once
 python plugins/web-test-toolkit/python/wtt_import.py import TestCase_IT.xlsx
-python plugins/web-test-toolkit/python/wtt_import.py check   artifacts/Persona/test-plan.yaml
-python plugins/web-test-toolkit/python/wtt_import.py decide  artifacts/Persona/test-plan.yaml Persona_TC001#1 Persona_TC070 --accept   # tester types the count
-python plugins/web-test-toolkit/python/wtt_import.py write-changes artifacts/Persona/test-plan.yaml TestCase_IT.xlsx
+python plugins/web-test-toolkit/python/wtt_import.py check   artifacts/Document/test-plan.yaml
+python plugins/web-test-toolkit/python/wtt_import.py decide  artifacts/Document/test-plan.yaml Document_TC001#1 Document_TC070 --accept   # tester types the count
+python plugins/web-test-toolkit/python/wtt_import.py write-changes artifacts/Document/test-plan.yaml TestCase_IT.xlsx
 #      -> TestCase_IT_updated.xlsx with the accepted proposals
 python plugins/web-test-toolkit/python/wtt_import.py import TestCase_IT_updated.xlsx   # edited cases are reviewed again
-python plugins/web-test-toolkit/python/wtt_import.py approve artifacts/Persona/test-plan.yaml   # tester types the function name
-python plugins/web-test-toolkit/python/wtt_import.py verify  artifacts/Persona/test-plan.yaml   # exit 0 = approved
-python plugins/web-test-toolkit/python/wtt_import.py write-automation artifacts/Persona/test-plan.yaml TestCase_IT_updated.xlsx --in-place
+python plugins/web-test-toolkit/python/wtt_import.py approve artifacts/Document/test-plan.yaml   # tester types the function name
+python plugins/web-test-toolkit/python/wtt_import.py verify  artifacts/Document/test-plan.yaml   # exit 0 = approved
+python plugins/web-test-toolkit/python/wtt_import.py write-automation artifacts/Document/test-plan.yaml TestCase_IT_updated.xlsx --in-place
 #      the Automation column filled (without --in-place: a new <name>_automation.xlsx)
-python plugins/web-test-toolkit/python/wtt_import.py select  artifacts/Persona/test-plan.yaml --scope pending --format pytest-k
+python plugins/web-test-toolkit/python/wtt_import.py select  artifacts/Document/test-plan.yaml --scope pending --format pytest-k
 ```
 
 | What the AI adds | Where | Decided by |
 |---|---|---|
 | How to run a case (navigation, locators, data, fixtures, checks) | `execution` in the plan | approved with the plan |
-| Clearer content of a case (`Persona_TC001#1`) | `proposals` on the case | tester, then `write-changes` |
-| A missing case (`Persona_TC070`, next free number) | `proposed_cases` | tester, then `write-changes` |
+| Clearer content of a case (`Document_TC001#1`) | `proposals` on the case | tester, then `write-changes` |
+| A missing case (`Document_TC070`, next free number) | `proposed_cases` | tester, then `write-changes` |
 
 The plan cannot be approved while a proposal is undecided or accepted but not yet written: the workbook stays the
 source of truth, and an expected result the AI read off the site is labelled as such, because it shows what the

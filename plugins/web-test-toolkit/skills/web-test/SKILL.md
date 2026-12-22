@@ -8,7 +8,7 @@ the **orchestrator**: it sequences six focused sub-skills through four steps, ea
 gate the tester approves. No source code of the target needed.
 
 Everything for a target site is grouped under `artifacts/<host>/` (host derived
-from the URL, e.g. `artifacts/brse.ai/`). Run commands from the tester's work folder.
+from the URL, e.g. `artifacts/example.com/`). Run commands from the tester's work folder.
 
 ## The four steps
 
@@ -24,8 +24,9 @@ Invoke each sub-skill in turn by name (`web-test-toolkit:<name>`).
 **Second entry point: existing test cases.** When the tester brings a test case workbook (.xlsx, team
 template) instead of requirements or a URL, skip steps 1–2 and run **test-case-import**: it imports the
 workbook into `artifacts/<Function>/test-plan.yaml`, reviews which cases can be automated, and stops at the
-plan approval gate (`wtt_import.py verify` must exit 0 before any test is generated). The workbook TC ID
-(e.g. `Persona_TC001`) is kept as the test ID everywhere. When the tester wants the AI to add to their cases
+plan approval gate (`wtt_import.py verify` must exit 0 before any test is generated). Then **script-generator**
+(section "From a workbook plan") writes pytest tests into the tester's framework for the `auto` / `partial` cases. The workbook TC ID
+(e.g. `Document_TC001`) is kept as the test ID everywhere. When the tester wants the AI to add to their cases
 (how to run them, clearer expected results, missing cases), test-case-import covers that too: content changes
 are proposals the tester accepts before they are written into the workbook.
 **A spec, mockup, document file or document link in the chat, at any step:** save it as requirement-analyst's
@@ -54,7 +55,7 @@ approved and verified, the previous gate passes, and it was approved no earlier 
 `heal-proposal.md`. Scripts blocked by a gate exit **3** and say which gate and why.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/gate.mjs" https://brse.ai
+node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/gate.mjs" https://example.com
 ```
 shows all four gates and the next step — run it at the start of every session and every step.
 
@@ -82,23 +83,23 @@ Rules for the agent:
 ## Orchestrated run (the happy path)
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/gate.mjs" https://brse.ai
+node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/gate.mjs" https://example.com
 # 1 REQUIREMENTS (requirement-analyst)
-node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/explore.mjs" https://brse.ai     # or crawl.mjs
+node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/explore.mjs" https://example.com     # or crawl.mjs
 #    behind a login: the tester names the login path in the chat, then signs in by hand
-node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/login.mjs" https://brse.ai --role default --login-path /login
-#    → artifacts/brse.ai/requirements.md              … tester approves (G1)
-# 2 DESIGN (test-designer) → artifacts/brse.ai/test-plan.md
-node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/coverage.mjs" https://brse.ai    # must exit 0
+node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/login.mjs" https://example.com --role default --login-path /login
+#    → artifacts/example.com/requirements.md              … tester approves (G1)
+# 2 DESIGN (test-designer) → artifacts/example.com/test-plan.md
+node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/coverage.mjs" https://example.com    # must exit 0
 #                                                     … tester approves (G2)
 # 3 EXECUTE (script-generator, test-runner, self-healer)
-BASE_URL=https://brse.ai npx playwright test --config "${CLAUDE_PLUGIN_ROOT}/skills/test-runner/playwright.config.mjs"   # runs artifacts/brse.ai/tests
+BASE_URL=https://example.com npx playwright test --config "${CLAUDE_PLUGIN_ROOT}/skills/test-runner/playwright.config.mjs"   # runs artifacts/example.com/tests
 #    then the Tool=MCP cases → mcp-results.json
-BASE_URL=https://brse.ai node "${CLAUDE_PLUGIN_ROOT}/skills/test-runner/report.mjs"   # → quality-gate.md + runs/<runId>.json
+BASE_URL=https://example.com node "${CLAUDE_PLUGIN_ROOT}/skills/test-runner/report.mjs"   # → quality-gate.md + runs/<runId>.json
 #    failures → self-healer → heal-proposal.md … tester approves (G3)
-# 4 ANALYSE (result-analyst) → artifacts/brse.ai/bug-report.md
+# 4 ANALYSE (result-analyst) → artifacts/example.com/bug-report.md
 #                                                     … tester approves (G4)
-node "${CLAUDE_PLUGIN_ROOT}/skills/result-analyst/bugs.mjs" https://brse.ai   # → bugs.csv for Jira + lich-su/<G4 time>/
+node "${CLAUDE_PLUGIN_ROOT}/skills/result-analyst/bugs.mjs" https://example.com   # → bugs.csv for Jira + lich-su/<G4 time>/
 ```
 
 `BASE_URL` is the single source that resolves `<host>` and every path under

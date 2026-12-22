@@ -1,13 +1,13 @@
-// brse.ai — login surface (black-box). Each test maps to a TC in
-// artifacts/brse.ai/test-plan.md. Run: BASE_URL=https://brse.ai npx playwright test
+// example.com — login surface (black-box). Each test maps to a TC in
+// artifacts/example.com/test-plan.md. Run: BASE_URL=https://example.com npx playwright test
 import { test, expect } from '@playwright/test';
 
-test.describe('brse.ai — login', () => {
+test.describe('example.com — login', () => {
   // TC-001 — home redirects to /login
   test('TC-001 [P0] home redirects to login', async ({ page }) => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/login/);
-    await expect(page).toHaveTitle(/BrSE\.ai/i);
+    await expect(page).toHaveTitle(/Example/i);
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   });
 

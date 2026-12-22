@@ -90,11 +90,11 @@ test('the templates start pending and parse with the shared readers', () => {
   assert.deepEqual(validateBug(bugs[0]), []);
 });
 
-test('the brse.ai examples link every TC to requirements that exist', () => {
-  const requirements = parseRequirements(read('requirement-analyst', 'examples', 'brse.ai.requirements.md'));
+test('the example.com examples link every TC to requirements that exist', () => {
+  const requirements = parseRequirements(read('requirement-analyst', 'examples', 'example.com.requirements.md'));
   assert.deepEqual(requirements.map((r) => r.status), ['provisional', 'provisional', 'confirmed', 'confirmed', 'question']);
   const known = new Set(requirements.map((r) => r.id));
-  const links = planRequirements(read('test-designer', 'examples', 'brse.ai.plan.md'));
+  const links = planRequirements(read('test-designer', 'examples', 'example.com.plan.md'));
   assert.deepEqual([...links.keys()], ['TC-001', 'TC-002', 'TC-003', 'TC-004', 'TC-005']);
   for (const reqs of links.values()) {
     assert.ok(reqs.length > 0);

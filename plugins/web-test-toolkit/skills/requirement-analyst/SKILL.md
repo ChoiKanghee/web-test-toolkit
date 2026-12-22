@@ -7,7 +7,7 @@ Turn requirement documents and the live site into a reviewable list of testable 
 Step 1 of the `web-test` workflow. Output: `artifacts/<host>/requirements.md`, which the tester
 approves (gate **G1**) before `test-designer` writes a single test case.
 
-Run from the tester's work folder. `<host>` = the URL's host (e.g. `dev.brse.ai`).
+Run from the tester's work folder. `<host>` = the URL's host (e.g. `staging.example.com`).
 
 ## Start
 
@@ -147,7 +147,7 @@ run the `web-test-toolkit:setup` skill, then repeat the command.
 
 **Default — Playwright headless** (fast, captures evidence to `artifacts/<host>/`):
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/explore.mjs" https://brse.ai
+node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/explore.mjs" https://example.com
 ```
 Writes `exploration.md` (redirects, status, console errors, failed requests, outline
 of every field/button/link), `screenshot.png` (**open and look**), `console.json`,
@@ -217,7 +217,7 @@ mkdir -p artifacts/<host>
 cp -n "${CLAUDE_PLUGIN_ROOT}/skills/requirement-analyst/templates/requirements.template.md" artifacts/<host>/requirements.md
 ```
 
-Worked example: `examples/brse.ai.requirements.md`. The Requirement table is read by scripts:
+Worked example: `examples/example.com.requirements.md`. The Requirement table is read by scripts:
 keep the header row starting with `| REQ |`, one REQ per row, ids `REQ-NNN`.
 
 ## Updating

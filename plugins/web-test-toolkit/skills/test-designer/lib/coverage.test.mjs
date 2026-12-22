@@ -22,7 +22,7 @@ const OUTLINE = `# Exploration report — app.test
 ### Links (3)
 - Home → /home
 - Meeting#1Unfinished → /meetings/9c57
-- React Plus → https://reactplus.test/
+- Partner site → https://partner.test/
 `;
 
 const PLAN = `# Test plan
@@ -53,7 +53,7 @@ test('parseOutline reads the page URL and every labelled control', () => {
   assert.deepEqual(outline.links, [
     { label: 'Home', href: '/home' },
     { label: 'Meeting#1Unfinished', href: '/meetings/9c57' },
-    { label: 'React Plus', href: 'https://reactplus.test/' },
+    { label: 'Partner site', href: 'https://partner.test/' },
   ]);
 });
 
@@ -96,9 +96,9 @@ test('checkCoverage: controls match by label; links also by a covered target rou
   assert.deepEqual(find('button', 'Delete selected').tcs, ['TC-003']);
   assert.equal(find('button', 'Export CSV').notTested, true);
   assert.equal(find('link', 'Meeting#1Unfinished').covered, true, 'its target /meetings/:id is covered');
-  assert.equal(find('link', 'React Plus').covered, false);
+  assert.equal(find('link', 'Partner site').covered, false);
   assert.deepEqual(result.unlabeled, [{ kind: 'field', page: '/history' }, { kind: 'button', page: '/history' }]);
-  assert.deepEqual(result.gaps.map((g) => g.label ?? g.route), ['/settings', 'React Plus']);
+  assert.deepEqual(result.gaps.map((g) => g.label ?? g.route), ['/settings', 'Partner site']);
 });
 
 test('checkCoverage matches a control label as whole words, not inside another word', () => {
@@ -122,7 +122,7 @@ test('renderCoverage puts the gaps first and says when there are none', () => {
   assert.ok(md.indexOf('## Gaps') < md.indexOf('## Routes'));
   assert.ok(md.includes('| /settings |'));
   const clean = renderCoverage(coverage(['/home']), 'app.test');
-  assert.ok(clean.includes('React Plus'), 'still a gap: an uncovered control');
+  assert.ok(clean.includes('Partner site'), 'still a gap: an uncovered control');
   const none = renderCoverage(checkCoverage({ routes: ['/home'], outlines: [], plan: parsePlan(PLAN), origin: ORIGIN }), 'app.test');
   assert.ok(none.includes('_None — every route and control maps to a TC or a stated reason._'));
 });
@@ -175,7 +175,7 @@ test('renderCoverage adds the REQ → TC matrix only when there are requirements
 });
 
 test('an external URL in the plan does not count as covering the root route', () => {
-  const plan = parsePlan('| TC-009 | P3 | PW | Link ngoài | 1. Bấm React Plus (https://reactplus.test/) | Mở tab mới | ⬜ |');
+  const plan = parsePlan('| TC-009 | P3 | PW | Link ngoài | 1. Bấm Partner site (https://partner.test/) | Mở tab mới | ⬜ |');
   const result = checkCoverage({ routes: ['/'], outlines: [], plan, origin: ORIGIN });
   assert.equal(result.routes[0].covered, false);
 });
