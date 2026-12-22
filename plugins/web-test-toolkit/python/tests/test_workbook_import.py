@@ -372,3 +372,40 @@ def test_common_file_problems_are_explained_without_a_traceback(tmp_path):
         result = run_cli(*args, cwd=tmp_path)
         assert result.returncode == 1, result.stderr
         assert message in result.stderr and "Traceback" not in result.stderr, result.stderr
+
+
+# ---------- small edge cases ----------
+
+def test_two_sheets_of_one_function_are_refused_before_anything_is_written(tmp_path):
+    from openpyxl import load_workbook
+    path = build_workbook(tmp_path / "cases.xlsx")
+    workbook = load_workbook(path)
+    workbook.copy_worksheet(workbook["001-SHP_Shop"]).title = "002-SHP_Shop"
+    workbook.save(path)
+    result = run_cli("import", str(path), cwd=tmp_path)
+    assert result.returncode == 1
+    assert "'001-SHP_Shop', '002-SHP_Shop' cùng chức năng 'Shop'" in result.stderr
+    assert not (tmp_path / "artifacts").exists()
+
+
+def test_ids_go_past_999(plan):
+    from wtt import proposals as R
+    assert P.TEST_ID_PATTERN.match("Shop_TC1000")
+    plan["test_cases"][-1]["id"] = "Shop_TC999"
+    assert R.next_free_id(plan) == "Shop_TC1000"
+
+
+@needs_pty
+def test_approve_asks_for_the_sheet_name_when_no_id_names_a_function(tmp_path):
+    rows = [("TC-" + case[0][-3:],) + tuple(case[1:]) for case in CASES]
+    path = build_workbook(tmp_path / "cases.xlsx", rows)
+    imported = json.loads(run_cli("import", str(path), cwd=tmp_path).stdout)[0]
+    plan_path = tmp_path / imported["plan"]
+    data = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
+    for case in data["test_cases"]:
+        case["automation"], case["review"] = "manual", "Ids do not follow the template."
+    plan_path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    run_cli("check", str(plan_path), cwd=tmp_path)
+    approved = run_cli_tty("approve", str(plan_path), "--by", "NCM", cwd=tmp_path, answer="001-SHP_Shop")
+    assert "Traceback" not in approved.output, approved.output
+    assert approved.returncode == 0, approved.output

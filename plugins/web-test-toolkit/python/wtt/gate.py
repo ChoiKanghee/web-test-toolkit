@@ -150,26 +150,21 @@ def record_decisions(plan_path: Path, plan: dict, handles: list) -> None:
     _write_json(records_dir(plan_path) / DECISIONS, decisions)
 
 
-def apply_decisions(plan: dict, decisions: dict) -> list:
+def apply_decisions(plan: dict, decisions: dict) -> None:
     """Make every proposal's status what the records say: undecided ('proposed') when no record backs it.
 
     Run before anything reads a status, so a status typed into the YAML has no effect.
-    Returns the handles whose status was reset.
     """
-    reset = []
-    for handle, kind, case, proposal in R.iter_proposals(plan):
+    for _, kind, case, proposal in R.iter_proposals(plan):
         if proposal.get("written"):
             continue
         record = decisions.get(fingerprint(kind, case, proposal))
         status = record.get("status") if record else "proposed"
-        if (proposal.get("status") or "proposed") != status:
-            reset.append(handle)
         proposal["status"] = status
         if record:
             proposal["decided"] = {key: record[key] for key in ("by", "at", "note") if key in record}
         else:
             proposal.pop("decided", None)
-    return reset
 
 
 def describe(kind: str, case: Optional[dict], proposal: dict) -> str:

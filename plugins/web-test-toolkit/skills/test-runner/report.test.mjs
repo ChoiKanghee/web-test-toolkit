@@ -257,3 +257,21 @@ test('the gate decision and its exit code follow the priority thresholds', async
     assert.match(gateMd(dir), new RegExp(`^# Quality gate — ${decision} `), why);
   }
 });
+
+test('with several browser projects a case is skipped only when every browser skipped it', async () => {
+  const { cwd, dir } = bundle();
+  const twoBrowsers = (title, ok, statuses) => ({
+    title, ok, line: 1, tests: statuses.map((status) => ({ results: [{ status, duration: 1000 }] })),
+  });
+  writeFileSync(path.join(dir, 'results.json'), JSON.stringify({
+    stats: { startTime: RUN_START.toISOString() },
+    suites: [{ file: 'a.spec.mjs', specs: [
+      twoBrowsers('TC-001 [P0] login', true, ['skipped', 'passed']),
+      twoBrowsers('TC-002 [P2] headers', true, ['skipped', 'skipped']),
+    ] }],
+  }));
+  await runReport(cwd);
+  const md = gateMd(dir);
+  assert.match(md, /\| TC-001 \| REQ-001 \| P0 \| PW \| ✅ pass \| 2\.0s \|/);
+  assert.match(md, /\| TC-002 \| REQ-002 \| P2 \| PW \| ⏭️ chưa kiểm chứng \|/);
+});

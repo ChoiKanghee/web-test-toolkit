@@ -137,7 +137,6 @@ class RawCase:
 class RawSheet:
     name: str
     meta: dict
-    columns: dict
     cases: list
 
 
@@ -235,7 +234,7 @@ def read_case_sheet(ws: Worksheet) -> RawSheet:
         runs = [value(row, column) for column in run_columns]
         cases.append(RawCase(row=row, values=values, runs=runs))
 
-    return RawSheet(name=ws.title, meta=_sheet_meta(ws, header_row), columns=columns, cases=cases)
+    return RawSheet(name=ws.title, meta=_sheet_meta(ws, header_row), cases=cases)
 
 
 def read_test_data(ws: Worksheet) -> list:

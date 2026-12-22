@@ -17,6 +17,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { parseArgs } from 'node:util';
 import { bundleDir, hostOf } from '../test-designer/lib/bundle.mjs';
 import {
   GateError, approveGate, gateStatus, rememberTester, rememberedTester, siteBundles, todoBlock,
@@ -24,14 +25,19 @@ import {
 
 const ARTIFACTS = 'artifacts';
 const USAGE = 'Usage: node approve.mjs [<url>] <G1|G2|G3|G4> [--by "<tên tester>"]';
-const args = process.argv.slice(2);
-const byIndex = args.indexOf('--by');
-const byArg = byIndex >= 0 ? args[byIndex + 1] : undefined;
-const positional = args.filter((_, i) => byIndex < 0 || (i !== byIndex && i !== byIndex + 1));
-const gate = (positional.find((a) => /^g[1-4]$/i.test(a)) || '').toUpperCase();
-const url = positional.find((a) => !/^g[1-4]$/i.test(a));
+let parsed;
+try {
+  // parseArgs takes both --by "<tên>" and --by=<tên>; an unknown option is bad usage, not a URL.
+  parsed = parseArgs({ allowPositionals: true, options: { by: { type: 'string' } } });
+} catch {
+  console.error(USAGE);
+  process.exit(2);
+}
+const byArg = parsed.values.by;
+const gate = (parsed.positionals.find((a) => /^g[1-4]$/i.test(a)) || '').toUpperCase();
+const url = parsed.positionals.find((a) => !/^g[1-4]$/i.test(a));
 
-if (!gate || (byIndex >= 0 && !byArg?.trim())) {
+if (!gate || (byArg !== undefined && !byArg.trim())) {
   console.error(USAGE);
   process.exit(2);
 }
