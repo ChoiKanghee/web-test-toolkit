@@ -30,7 +30,8 @@ MARK_TO_DECISION = {AUTOMATED: "auto", NOT_AUTOMATED: "manual"}
 TEMPLATE_STATUSES = ("Passed", "Failed", "Blocked", "In progress", "Todo", "N/A")
 
 TEST_ID_PATTERN = re.compile(r"^(?P<function>[A-Za-z][A-Za-z0-9]*)_TC(?P<number>\d{3})$")
-_NUMBERED_LINE = re.compile(r"^\s*(\d+)[.)]\s*(.*)$")
+# "5.5MB ..." or "1.1 ..." is text, not item 5 or 1; full-width "１．" counts as a number.
+_NUMBERED_LINE = re.compile(r"^\s*(\d+)[.)．](?!\d)\s*(.*)$")
 
 # Data marked as not ready in the TestData sheet note.
 DATA_NOT_READY = re.compile(r"cần chuẩn bị|cần bổ sung|chưa có|要準備|未準備|\bTBD\b|\bTODO\b", re.IGNORECASE)

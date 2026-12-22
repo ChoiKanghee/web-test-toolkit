@@ -212,6 +212,8 @@ def cmd_write_automation(args) -> int:
         "missing_in_workbook": result["missing"],
         "automated": sum(1 for mark in plan_module.workbook_marks(plan).values() if mark == plan_module.AUTOMATED),
         "not_automated": sum(1 for mark in plan_module.workbook_marks(plan).values() if mark == plan_module.NOT_AUTOMATED),
+        "backup": result["backup"],
+        "lost_on_save": result["lost_on_save"],
     }, ensure_ascii=False, indent=2))
     return 0
 
@@ -319,6 +321,8 @@ def cmd_write_changes(args) -> int:
         "edited": result["edited"],
         "added": result["added"],
         "beyond_template_rows": result["beyond_template_rows"],
+        "backup": result["backup"],
+        "lost_on_save": result["lost_on_save"],
         "next": f"import {out_path}",
     }, ensure_ascii=False, indent=2))
     return 0
@@ -345,7 +349,9 @@ def cmd_select(args) -> int:
     else:
         print("\n".join(ids))
     if not ids:
-        print(f"Không có case Automated nào trong phạm vi '{args.scope}'.", file=sys.stderr)
+        # Exit 1: an empty `pytest -k ""` would run every test, manual cases included.
+        print(f"Không có case Automated nào trong phạm vi '{args.scope}': không có gì để chạy.", file=sys.stderr)
+        return 1
     return 0
 
 
