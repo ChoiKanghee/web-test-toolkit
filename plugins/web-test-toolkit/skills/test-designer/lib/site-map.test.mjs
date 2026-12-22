@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apiDenial, buildSiteMap, classifyAccess, renderSiteMap, skeletonMismatch } from './site-map.mjs';
+import { apiDenial, buildSiteMap, classifyAccess, renderSiteMap, sameSite, skeletonMismatch } from './site-map.mjs';
 import { TemplateIndex } from './url-template.mjs';
 
 const ORIGIN = 'https://app.test';
@@ -169,4 +169,14 @@ test('renderSiteMap: limit warnings first, differing access rows first, broken f
   assert.ok(md.includes('1 external origin(s)'));
   assert.ok(md.includes('Navigation error (admin) https://app.test/slow: page.goto: Timeout 30000ms exceeded.'));
   assert.ok(!md.includes('Call log'));
+});
+
+test('sameSite: the site\'s own subdomains count (the crawl guards them), other sites and data URLs do not', () => {
+  const origin = 'https://app.example.com';
+  assert.equal(sameSite('https://api.example.com/v1/session/revoke', origin), true);
+  assert.equal(sameSite('https://app.example.com/logout', origin), true);
+  assert.equal(sameSite('https://example.com.evil.net/logout', origin), false);
+  assert.equal(sameSite('https://cdn.other.net/a.png', origin), false);
+  assert.equal(sameSite('data:image/png;base64,AAAA', origin), false);
+  assert.equal(sameSite('http://127.0.0.1:3000/x', 'http://127.0.0.1:3000'), true);
 });

@@ -28,12 +28,16 @@ import argparse
 import hashlib
 import json
 import sys
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import copy  # noqa: E402
+
+import yaml  # noqa: E402
+from openpyxl.utils.exceptions import InvalidFileException  # noqa: E402
 
 from wtt import gate as gate_module  # noqa: E402
 from wtt import plan as plan_module  # noqa: E402
@@ -419,6 +423,21 @@ def main(argv=None) -> int:
         return 1
     except ValueError as error:
         print(str(error), file=sys.stderr)
+        return 1
+    except yaml.YAMLError as error:
+        print(f"File YAML không đọc được (có thể do sửa tay): {error}\nSửa lại chỗ đó, hoặc import lại workbook.",
+              file=sys.stderr)
+        return 1
+    except PermissionError as error:
+        print(f"Không mở hoặc ghi được {error.filename}: file đang mở trong Excel hoặc không có quyền ghi. "
+              "Đóng file rồi chạy lại.", file=sys.stderr)
+        return 1
+    except (zipfile.BadZipFile, InvalidFileException) as error:
+        print(f"Không đọc được file như một workbook .xlsx ({error}). File .xls cũ hoặc file có mật khẩu: "
+              "mở trong Excel, lưu thành .xlsx không mật khẩu, rồi chạy lại.", file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"Lỗi đọc/ghi file: {error}", file=sys.stderr)
         return 1
 
 

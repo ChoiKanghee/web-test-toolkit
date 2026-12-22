@@ -9,7 +9,7 @@ import yaml
 from conftest import CASES, build_workbook, needs_pty, run_cli_tty
 from wtt import plan as P
 from wtt.review import functions_yaml_snippet, render_review
-from wtt.workbook import english_label, read_workbook
+from wtt.workbook import clean, english_label, read_workbook, write_automation_marks, write_case_changes
 
 CLI = Path(__file__).resolve().parents[1] / "wtt_import.py"
 
@@ -311,3 +311,64 @@ def test_concrete_expected_is_not_flagged(plan, expected):
     case["expected"] = [expected]
     P.analyse(plan)
     assert not issues_of(case, "vague_expected"), expected
+
+
+# ---------- cell text: Unicode and merged cells ----------
+
+def test_clean_makes_combining_marks_precomposed():
+    import unicodedata
+    decomposed = unicodedata.normalize("NFD", "Cần chuẩn bị")
+    assert decomposed != "Cần chuẩn bị"
+    assert clean(decomposed) == "Cần chuẩn bị"
+    assert P.DATA_NOT_READY.search(clean(decomposed))
+
+
+def _merge_category(path):
+    from openpyxl import load_workbook
+    workbook = load_workbook(path)
+    sheet = workbook["001-SHP_Shop"]
+    sheet["B10"], sheet["B11"] = None, None
+    sheet.merge_cells("B9:B11")
+    workbook.save(path)
+    return path
+
+
+def test_a_merged_category_belongs_to_every_case_it_spans(tmp_path):
+    raw = read_workbook(_merge_category(build_workbook(tmp_path / "w.xlsx")))
+    categories = {case.values["id"]: case.values["category"] for case in raw.case_sheets[0].cases}
+    assert categories["Shop_TC001"] == categories["Shop_TC002"] == categories["Shop_TC004"] == CASES[0][1]
+
+
+def test_writing_into_a_cell_merged_over_several_cases_is_refused(tmp_path):
+    source = _merge_category(build_workbook(tmp_path / "w.xlsx"))
+    out = tmp_path / "out.xlsx"
+    with pytest.raises(ValueError, match="Shop_TC002: ô B10 nằm trong vùng gộp B9:B11"):
+        write_case_changes(source, out, "001-SHP_Shop", [("Shop_TC002", "category", "2. 詳細")], [], {})
+    with pytest.raises(ValueError, match="Shop_TC001: ô B9 nằm trong vùng gộp B9:B11"):
+        write_case_changes(source, out, "001-SHP_Shop", [("Shop_TC001", "category", "2. 詳細")], [], {})
+    assert not out.exists()
+    result = write_case_changes(source, out, "001-SHP_Shop", [("Shop_TC002", "title", "New title")], [], {})
+    assert result["edited"] == [["Shop_TC002", "title"]], "other columns of the same rows are still written"
+
+
+def test_functions_yaml_snippet_stays_valid_yaml_for_any_name(plan):
+    plan["function"]["display_name"] = "ログイン: 管理者"
+    plan["function"]["categories"] = ["[共通] ヘッダー", "#2 詳細", "1. 一覧"]
+    loaded = yaml.safe_load("functions:\n" + functions_yaml_snippet(plan))
+    assert loaded == {"functions": {"Shop": {"name": "ログイン: 管理者", "sheet": "001-SHP_Shop",
+                                             "categories": ["[共通] ヘッダー", "#2 詳細", "1. 一覧"]}}}
+
+
+def test_common_file_problems_are_explained_without_a_traceback(tmp_path):
+    broken_plan = tmp_path / "test-plan.yaml"
+    broken_plan.write_text("schema_version: 1\nreview: Theo cột: abc\n", encoding="utf-8")
+    old_excel = tmp_path / "cases.xls"
+    old_excel.write_bytes(b"\xd0\xcf\x11\xe0 not a zip")
+    locked = tmp_path / "locked.xlsx"
+    locked.write_bytes(b"PK")
+    for args, message in ((("check", str(broken_plan)), "File YAML không đọc được"),
+                          (("import", str(old_excel)), "Không đọc được file như một workbook .xlsx"),
+                          (("import", str(locked)), "Không đọc được file như một workbook .xlsx")):
+        result = run_cli(*args, cwd=tmp_path)
+        assert result.returncode == 1, result.stderr
+        assert message in result.stderr and "Traceback" not in result.stderr, result.stderr

@@ -31,7 +31,7 @@ import { bundleDir, hostOf, pageDir } from './lib/bundle.mjs';
 import { capturePage, probeFile, renderExploration } from './lib/capture.mjs';
 import { launchOptions, playwrightOrExit } from './lib/playwright.mjs';
 import { extractRoutes, instantiate, scriptUrls } from './lib/route-discovery.mjs';
-import { apiDenial, buildSiteMap, renderSiteMap } from './lib/site-map.mjs';
+import { apiDenial, buildSiteMap, renderSiteMap, sameSite } from './lib/site-map.mjs';
 import { isFileUrl, isUnsafe, normalizeUrl, TemplateIndex } from './lib/url-template.mjs';
 
 const { values: args, positionals } = parseArgs({
@@ -160,12 +160,12 @@ function intake(href, from) {
 async function openContext(browser, statePath) {
   const context = await browser.newContext({ baseURL: origin, storageState: statePath });
   // A page may itself request a state-changing URL (<img src="/logout">, an auto-firing
-  // fetch). Abort those. Scripts, styles and fonts are left alone so that a file merely
-  // named reset.css still loads.
+  // fetch), on this origin or the site's API host (api.<site>). Abort those. Scripts, styles
+  // and fonts are left alone so that a file merely named reset.css still loads.
   await context.route('**/*', (route) => {
     const request = route.request();
     const url = request.url();
-    if (UNGUARDED_TYPES.has(request.resourceType()) || !url.startsWith(origin) || !isUnsafe(url, filters)) {
+    if (UNGUARDED_TYPES.has(request.resourceType()) || !sameSite(url, origin) || !isUnsafe(url, filters)) {
       return route.continue();
     }
     state.unsafeSkipped.add(url);
