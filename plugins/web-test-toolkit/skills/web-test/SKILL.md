@@ -98,7 +98,7 @@ BASE_URL=https://brse.ai node "${CLAUDE_PLUGIN_ROOT}/skills/test-runner/report.m
 #    failures → self-healer → heal-proposal.md … tester approves (G3)
 # 4 ANALYSE (result-analyst) → artifacts/brse.ai/bug-report.md
 #                                                     … tester approves (G4)
-node "${CLAUDE_PLUGIN_ROOT}/skills/result-analyst/bugs.mjs" https://brse.ai   # → bugs.csv for Jira
+node "${CLAUDE_PLUGIN_ROOT}/skills/result-analyst/bugs.mjs" https://brse.ai   # → bugs.csv for Jira + lich-su/<G4 time>/
 ```
 
 `BASE_URL` is the single source that resolves `<host>` and every path under
