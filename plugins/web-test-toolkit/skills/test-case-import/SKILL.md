@@ -29,8 +29,11 @@ sees: `Automated` or `Not Automated`, or blank while nobody has decided. The pla
 Run from the tester's work folder (the automation framework repository).
 
 ## Setup (once)
+Run the `web-test-toolkit:setup` skill: it installs Python if needed and puts this tool's packages in the
+work folder's `.venv/`. In every command below, `python` means that interpreter — `.venv/bin/python`, on
+Windows `.venv\Scripts\python.exe` — including in the commands you hand to the tester. By hand:
 ```bash
-python -m pip install -r "${CLAUDE_PLUGIN_ROOT}/python/requirements.txt"
+.venv/bin/python -m pip install -r "${CLAUDE_PLUGIN_ROOT}/python/requirements.txt"
 ```
 
 ## 1. Import
@@ -177,12 +180,15 @@ Then run `check`: every proposal gets its own issues (missing source or evidence
 one, a reused or duplicate id, invalid priority). Fix your own errors before handing over.
 
 ### Tester decisions and writing them into the workbook
-The tester decides **in their own terminal** (you cannot: `decide` refuses without one, asks the tester to
-type the number of proposals, and records the decision in `.approvals/decisions.json`):
+The tester decides **in a terminal** (`decide` refuses without one, asks the tester to type the number of
+proposals, and records the decision in `.approvals/decisions.json`). The name is asked the first time and
+remembered in `artifacts/.tester.json`; `--by "<name>"` changes it:
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" decide artifacts/<Function>/test-plan.yaml Persona_TC001#1 Persona_TC070 --accept --by "<tester name>"
-python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" decide artifacts/<Function>/test-plan.yaml all --reject --by "<tester name>" [--note "..."]
+python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" decide artifacts/<Function>/test-plan.yaml Persona_TC001#1 Persona_TC070 --accept
+python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" decide artifacts/<Function>/test-plan.yaml all --reject [--note "..."]
 ```
+Hand it over as for `approve` below: in the Claude desktop app start it in the tester's Terminal panel (work
+folder as its directory) so they only type the number; elsewhere, or when that tool refuses it, give them the command.
 Once `check` shows the decisions, you write and re-import:
 ```bash
 python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" write-changes artifacts/<Function>/test-plan.yaml <workbook.xlsx>
@@ -191,8 +197,8 @@ python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" import <workbook>_updated.xl
 - A proposal's handle is `<TC ID>#<n>` for an edit (n-th proposal on that case) and the TC ID for a new case;
   `all` takes every proposal still undecided. Accepting refuses a proposal that still has an error, and nothing
   is decided when one of the handles is refused.
-- `decide` is the tester's decision, like `approve`: give the tester the command filled in (paths, handles,
-  their name) and let them run it. A `status` typed into the YAML does not count: the tool resets every status
+- `decide` is the tester's decision, like `approve`: fill in the paths and handles, start it or hand it over,
+  and never type its confirmation. A `status` typed into the YAML does not count: the tool resets every status
   that no decision record backs, and a proposal changed after its decision needs a new one.
 - `write-changes` writes accepted, unwritten proposals into the sheet: edited cells in their row, new cases
   appended after the last case in the template's formatted rows (style and the Final Result formula follow the
@@ -215,20 +221,21 @@ page and are approved with the plan, and the remaining blockers from the `check`
 **The tester is the last check at every gate.** Each step starts only after the tester's approval of the step
 before it: proposals are written only after `decide`, the plan is approved only after every proposal is
 decided and written, Automation ticks are written and cases are selected for execution only from an approved,
-unchanged plan. `decide` and `approve` are run by the tester in their terminal, never by you; run
+unchanged plan. `decide` and `approve` are confirmed by the tester in a terminal, never by you; run
 `write-changes`, `write-automation` and `--in-place` only when the tester asks, and never present a step as done
 before the tester has approved it.
 
 The tester may edit `automation` / `review` in `test-plan.yaml` and run `check` again. The tester approves
-in their own terminal:
+in a terminal (name asked once, as for `decide`):
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" approve artifacts/<Function>/test-plan.yaml --by "<tester name>"
+python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" approve artifacts/<Function>/test-plan.yaml
 ```
 - Approval is the tester's act. The command refuses without an interactive terminal, shows the plan summary,
   asks the tester to type the function name, then records the approval in `.approvals/plan.json`. An
   `approval` block in the YAML without that record is `unverified`: `verify`, `select` and `write-automation`
-  refuse it. When the tester says "duyệt" in the chat, give them the command filled in; never try to run it
-  for them, never fake a terminal, never write under `.approvals/`.
+  refuse it. When the tester says "duyệt" in the chat: in the Claude desktop app start the command in their
+  Terminal panel and tell them to type the function name; elsewhere, or when that tool refuses it, give them the command. Never type into
+  that terminal, never fake a terminal, never write under `.approvals/`.
 - `approve` refuses while a case has no decision, an `auto` / `partial` case still has an error, a
   `partial` / `manual` / `need_info` case has no `review`, or a proposal is undecided or accepted but not written.
 - The approval stores a hash of the plan content. Any later change makes it stale:

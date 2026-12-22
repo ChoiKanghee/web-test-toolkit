@@ -71,6 +71,35 @@ def _write_json(path: Path, data) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+# ========= The approving tester =========
+
+TESTER_FILE = ".tester.json"  # in artifacts/, shared with skills/web-test/approve.mjs
+
+
+def _tester_path(plan_path: Path) -> Path:
+    return Path(plan_path).resolve().parent.parent / TESTER_FILE
+
+
+def tester_name(plan_path: Path, given: Optional[str], read=input) -> Optional[str]:
+    """--by when given (blank: None, as approve.mjs refuses it), else the name remembered in
+    artifacts/.tester.json, else asked once (a terminal is known)."""
+    if given is not None:
+        return given.strip() or None
+    remembered = _read_json(_tester_path(plan_path))
+    name = remembered.get("name") if isinstance(remembered, dict) else None
+    name = name.strip() if isinstance(name, str) else ""
+    if not name:
+        try:
+            name = read("Tên của bạn (ghi vào bản duyệt, chỉ hỏi lần đầu): ").strip()
+        except EOFError:
+            name = ""
+    return name or None
+
+
+def remember_tester(plan_path: Path, name: str) -> None:
+    _write_json(_tester_path(plan_path), {"name": name.strip()})
+
+
 # ========= Plan approval =========
 
 def write_plan_record(plan_path: Path, plan: dict) -> None:

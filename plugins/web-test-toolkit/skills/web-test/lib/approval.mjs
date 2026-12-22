@@ -14,7 +14,7 @@
 // deliberately forging the files under .approvals/ (same stance as python/wtt/gate.py).
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { readSnapshots } from '../../test-runner/lib/history.mjs';
 
@@ -79,6 +79,40 @@ export function whyUnverified(dir, gate, file, approval, md) {
     return `${file}: nội dung đã đổi sau khi tester duyệt lúc ${approval.at} — cần review và duyệt lại`;
   }
   return null;
+}
+
+/** Where the approving tester's name is remembered, shared with the workbook import (python/wtt/gate.py). */
+export const TESTER_FILE = '.tester.json';
+
+/** The name remembered under `artifactsDir`, or null. */
+export function rememberedTester(artifactsDir) {
+  try {
+    const name = JSON.parse(readFileSync(path.join(artifactsDir, TESTER_FILE), 'utf8')).name;
+    return typeof name === 'string' && name.trim() ? name.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberTester(artifactsDir, name) {
+  mkdirSync(artifactsDir, { recursive: true });
+  writeFileSync(path.join(artifactsDir, TESTER_FILE), `${JSON.stringify({ name: name.trim() })}\n`);
+}
+
+/** The site bundles under `artifactsDir`: folders holding a gated file (not the workbook import's). */
+export function siteBundles(artifactsDir) {
+  if (!existsSync(artifactsDir)) return [];
+  return readdirSync(artifactsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map((entry) => entry.name)
+    .filter((name) => GATES.some(({ file }) => existsSync(path.join(artifactsDir, name, file))))
+    .sort();
+}
+
+/** The "Việc của bạn trước khi duyệt" quoted block of a gated file, unquoted, or null. */
+export function todoBlock(md) {
+  const block = /^> \*\*Việc của bạn trước khi duyệt[^\n]*(?:\n>[^\n]*)*/mu.exec(md.normalize('NFC'))?.[0];
+  return block ? block.replace(/^> ?/gm, '') : null;
 }
 
 /** `YYYY-MM-DD HH:mm`, local time. */

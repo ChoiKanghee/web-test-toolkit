@@ -169,17 +169,14 @@ change resets the approval line to `⬜ Chờ duyệt`**, and G2 must then be ap
 
 Tell the tester, in plain Vietnamese: how many REQs per status, the open questions, what the
 documents have that the site lacks (and the reverse), and the path of `requirements.md`. Ask them
-to review and edit it, answer or forward the questions, then approve it **themselves, in their own
-terminal** (not through you):
+to review and edit it, answer or forward the questions, then approve it **themselves**.
 
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" <url> G1 --by "<tên>"
-```
-
-Give them the command with the real path and URL filled in. It asks them to type `G1` and writes the
-approval line and its record; you cannot run it (no terminal) and must never write "Đã duyệt"
-yourself — a line without the record does not pass the gate. Wait until `gate.mjs` shows G1 ✅,
-then hand over to `test-designer`.
+Hand the approval to the tester as `web-test` describes under "Approval gates": in the Claude desktop
+app, start `node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" G1` in the tester's Terminal panel (work
+folder as its directory; add the URL only when the folder tests several sites) so they only type `G1`;
+elsewhere, or when that tool refuses the command, give them that command to run. Never type into that terminal and never write "Đã duyệt"
+yourself. A line without the tester's record does not pass the gate. Wait until
+`gate.mjs` shows G1 ✅, then hand over to `test-designer`.
 
 ## Gotchas
 - Requirement documents belong to the client. They stay where the tester keeps them; never

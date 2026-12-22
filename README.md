@@ -213,7 +213,7 @@ instead of steps 1–2. The **test-case-import** skill:
    (navigation, locators, data, fixtures), clearer content (a concrete expected result, a missing step) and the
    cases the workbook is missing. Content changes are proposals: the tester accepts or rejects each one, and
    only accepted ones are written into the workbook, with a line in the Note column;
-5. stops at the plan gate: the tester approves with `approve --by <name>` in their own terminal (as for
+5. stops at the plan gate: the tester approves with `approve` in a terminal (as for
    `decide`, the command asks them to type a confirmation and records it in `.approvals/`), which stores a
    hash of the plan.
    Any later change makes the approval stale, and test generation does not start until `verify` passes;
@@ -224,11 +224,11 @@ instead of steps 1–2. The **test-case-import** skill:
 python -m pip install -r plugins/web-test-toolkit/python/requirements.txt      # once
 python plugins/web-test-toolkit/python/wtt_import.py import SSKF_TestCase_IT.xlsx
 python plugins/web-test-toolkit/python/wtt_import.py check   artifacts/Persona/test-plan.yaml
-python plugins/web-test-toolkit/python/wtt_import.py decide  artifacts/Persona/test-plan.yaml Persona_TC001#1 Persona_TC070 --accept --by "NCM"   # tester, own terminal
+python plugins/web-test-toolkit/python/wtt_import.py decide  artifacts/Persona/test-plan.yaml Persona_TC001#1 Persona_TC070 --accept   # tester types the count
 python plugins/web-test-toolkit/python/wtt_import.py write-changes artifacts/Persona/test-plan.yaml SSKF_TestCase_IT.xlsx
 #      -> SSKF_TestCase_IT_updated.xlsx with the accepted proposals
 python plugins/web-test-toolkit/python/wtt_import.py import SSKF_TestCase_IT_updated.xlsx   # edited cases are reviewed again
-python plugins/web-test-toolkit/python/wtt_import.py approve artifacts/Persona/test-plan.yaml --by "NCM"          # tester, own terminal
+python plugins/web-test-toolkit/python/wtt_import.py approve artifacts/Persona/test-plan.yaml   # tester types the function name
 python plugins/web-test-toolkit/python/wtt_import.py verify  artifacts/Persona/test-plan.yaml   # exit 0 = approved
 python plugins/web-test-toolkit/python/wtt_import.py write-automation artifacts/Persona/test-plan.yaml SSKF_TestCase_IT_updated.xlsx --in-place
 #      the Automation column filled (without --in-place: a new <name>_automation.xlsx)
@@ -274,15 +274,18 @@ block telling you what to check this time:
 ```
 
 **The tester is the last check at every gate, and the next step starts only after their approval.**
-You approve in your own terminal, not through the agent:
+In the Claude desktop app the agent opens the approve command in your Terminal panel when a step
+reaches its gate: you read what to check and type the gate (`G2`) yourself. Elsewhere it gives you
+the command:
 
 ```bash
-node plugins/web-test-toolkit/skills/web-test/approve.mjs https://example.com G2 --by "Nguyễn Văn A"
+node plugins/web-test-toolkit/skills/web-test/approve.mjs G2
 ```
 
-The command refuses to run without an interactive terminal, asks you to type the gate (`G2`) to confirm,
-then writes the line and a record in `artifacts/<host>/.approvals/G2.json`. The agent has no terminal, so
-it cannot approve for you: when you say "duyệt" in the chat it gives you the command to run. An approved
+Add the URL only when the folder tests several sites. The first time it asks your name and remembers
+it (`--by "Nguyễn Văn A"` changes it). It refuses to run without an interactive terminal, shows what to
+check, asks you to type the gate to confirm, then writes the line and a record in
+`artifacts/<host>/.approvals/G2.json`. The agent never types the confirmation for you. An approved
 line typed by hand or by the agent, without a matching record, shows as 🔒 unverified and does not pass;
 so does a file whose content changed after you approved it (the Status column and Jira keys excepted).
 On Windows run it in PowerShell or Windows Terminal (not Git Bash, which has no real terminal for Node
