@@ -274,7 +274,7 @@ def _load_for_writing(path: Path):
         has_images = any(name.startswith("xl/media/") for name in archive.namelist())
     if has_images and importlib.util.find_spec("PIL") is None:
         raise ValueError(f"{Path(path).name} có ảnh nhúng: cần cài Pillow trước khi ghi, nếu không ảnh sẽ bị mất. "
-                         "Chạy: python -m pip install -r <plugin>/python/requirements.txt")
+                         "Nói \"setup\" với Claude để cài, rồi chạy lại.")
     return load_workbook(path, data_only=False, keep_vba=Path(path).suffix.lower() == ".xlsm")
 
 

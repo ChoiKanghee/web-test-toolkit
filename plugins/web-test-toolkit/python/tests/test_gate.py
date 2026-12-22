@@ -198,3 +198,38 @@ def test_a_decision_on_one_case_does_not_decide_the_same_edit_on_another(tmp_pat
     fresh = plan()
     G.apply_decisions(fresh, G.load_decisions(plan_path))
     assert [case["proposals"][0]["status"] for case in fresh["test_cases"]] == ["accepted", "proposed"]
+
+
+@needs_pty
+def test_approve_asks_the_name_once_then_remembers_it(tmp_path):
+    work, workbook, plan_path = imported(tmp_path)
+    edit_yaml(plan_path, decide_everything)
+    tester_file = plan_path.parent.parent / G.TESTER_FILE
+
+    first = run_cli_tty("approve", str(plan_path), cwd=work, answer="Trần B\nShop")
+    assert first.returncode == 0, first.output
+    assert "Tên của bạn" in first.output
+    assert json.loads(tester_file.read_text(encoding="utf-8")) == {"name": "Trần B"}
+    record = json.loads((plan_path.parent / ".approvals" / "plan.json").read_text(encoding="utf-8"))
+    assert record["by"] == "Trần B"
+
+    tester_file.write_text(json.dumps({"name": "NCM"}), encoding="utf-8")
+    edit_yaml(plan_path, lambda data: data["test_cases"][0].update(review="đổi để duyệt lại"))
+    again = run_cli_tty("approve", str(plan_path), cwd=work, answer="Shop")
+    assert again.returncode == 0, again.output
+    assert "Tên của bạn" not in again.output and "người duyệt: NCM" in again.output
+
+
+def test_tester_name_refuses_a_blank_by_and_survives_a_malformed_tester_file(tmp_path):
+    plan_path = tmp_path / "artifacts" / "F" / "test-plan.yaml"
+    tester_file = tmp_path / "artifacts" / G.TESTER_FILE
+    never = lambda _prompt: pytest.fail("must not ask")
+    assert G.tester_name(plan_path, "  ", read=never) is None
+    assert G.tester_name(plan_path, " NCM ", read=never) == "NCM"
+    assert G.tester_name(plan_path, None, read=lambda _prompt: " Trần B ") == "Trần B"
+    for content in ('"abc"', "[1]", '{"name": 3}', "not json"):
+        tester_file.parent.mkdir(parents=True, exist_ok=True)
+        tester_file.write_text(content, encoding="utf-8")
+        assert G.tester_name(plan_path, None, read=lambda _prompt: "Lê C") == "Lê C", content
+    tester_file.write_text('{"name": " NCM "}', encoding="utf-8")
+    assert G.tester_name(plan_path, None, read=never) == "NCM"

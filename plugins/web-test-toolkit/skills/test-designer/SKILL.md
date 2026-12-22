@@ -90,10 +90,12 @@ Worked example: `examples/brse.ai.plan.md`.
 ## Hand off (G2)
 Once `coverage.mjs` exits 0, tell the tester in plain Vietnamese: how many cases per priority,
 the REQs waiting for an answer, and the path of `test-plan.md`. Ask them to review and edit the
-table, then approve it themselves in their own terminal:
-`node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" <url> G2 --by "<tên>"` (give them the
-command filled in). Never write "Đã duyệt" yourself. Wait until `gate.mjs` shows G2 ✅, then hand
-over to `script-generator`.
+table, then approve it themselves.
+Hand the approval to the tester as `web-test` describes under "Approval gates": in the Claude desktop
+app, start `node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" G2` in the tester's Terminal panel (work
+folder as its directory; add the URL only when the folder tests several sites) so they only type `G2`;
+elsewhere, or when that tool refuses the command, give them that command to run. Never type into that terminal and never write "Đã duyệt"
+yourself. Wait until `gate.mjs` shows G2 ✅, then hand over to `script-generator`.
 
 ## Gotchas
 - Note staging vs production in the plan; data-mutating cases belong on staging.

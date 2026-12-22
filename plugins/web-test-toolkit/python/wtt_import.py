@@ -6,9 +6,9 @@ Commands:
            -> artifacts/<Function>/test-plan.yaml + import-review.md (+ functions.yaml snippet)
   check    <test-plan.yaml>      recompute issues and summary after edits, rewrite the review page
   report   <test-plan.yaml>      print a JSON summary (issues, automation counts, approval state)
-  approve  <test-plan.yaml> --by NAME     gate, tester only (terminal + typed confirmation): approve the plan
+  approve  <test-plan.yaml> [--by NAME]   gate, tester only (terminal + typed confirmation): approve the plan
   verify   <test-plan.yaml>      exit 0 if approved and unchanged since, 3 otherwise
-  decide   <test-plan.yaml> HANDLE... --accept|--reject --by NAME [--note TEXT]
+  decide   <test-plan.yaml> HANDLE... --accept|--reject [--by NAME] [--note TEXT]
            gate, tester only (terminal + typed confirmation): decide on AI proposals
            (HANDLE: <TC ID>#<n> for an edit, <TC ID> for a new case, or 'all')
   write-changes <test-plan.yaml> <workbook.xlsx> [--out PATH | --in-place]
@@ -150,21 +150,23 @@ def cmd_approve(args) -> int:
     if blockers:
         print("Chưa duyệt được test plan:\n  - " + "\n  - ".join(blockers), file=sys.stderr)
         return 3
-    if not args.by or not args.by.strip():
-        print("Cần tên người duyệt (--by).", file=sys.stderr)
+    by = gate_module.tester_name(path, args.by)
+    if not by:
+        print("Cần tên người duyệt. Đã huỷ, không ghi gì.", file=sys.stderr)
         return 3
     function = plan["function"]["name"]
     summary = plan["summary"]
     automation = ", ".join(f"{key}: {value}" for key, value in summary["by_automation"].items())
     print(f"Duyệt test plan {function} ({plan['source']['file']} / {plan['source']['sheet']}), "
-          f"người duyệt: {args.by.strip()}")
+          f"người duyệt: {by}")
     print(f"  {summary['total']} case — {automation}; có thông tin chạy: {summary.get('with_execution', 0)}")
     print(f"  Trang review: {path.parent / 'import-review.md'}")
     if not gate_module.confirm(f"Đã review? Gõ tên chức năng ({function}) để duyệt (Enter để huỷ): ", function):
         print("Đã huỷ, không ghi gì.", file=sys.stderr)
         return 3
-    plan_module.approve(plan, args.by)
+    plan_module.approve(plan, by)
     gate_module.write_plan_record(path, plan)
+    gate_module.remember_tester(path, by)
     _write_outputs(plan, path)
     print(json.dumps(_summary_json(plan, path), ensure_ascii=False, indent=2))
     return 0
@@ -180,7 +182,7 @@ def cmd_verify(args) -> int:
 def _require_approved(path: Path, plan: dict) -> bool:
     state, message = gate_module.plan_state(path, plan)
     if state != "approved":
-        print(f"{path}: {message} Duyệt test plan trước (approve --by <tên>).", file=sys.stderr)
+        print(f"{path}: {message} Duyệt test plan trước (approve).", file=sys.stderr)
         return False
     return True
 
@@ -237,22 +239,27 @@ def cmd_decide(args) -> int:
     except gate_module.NotATerminal as error:
         print(str(error), file=sys.stderr)
         return 3
+    by = gate_module.tester_name(path, args.by)
+    if not by:
+        print("Cần tên người quyết định. Đã huỷ, không ghi gì.", file=sys.stderr)
+        return 3
     trial = copy.deepcopy(plan)
     try:
-        handles = proposals_module.decide(trial, args.handles, accept=args.accept, by=args.by, note=args.note)
+        handles = proposals_module.decide(trial, args.handles, accept=args.accept, by=by, note=args.note)
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 1
     verb = "CHẤP NHẬN" if args.accept else "TỪ CHỐI"
-    print(f"{args.by.strip()} sắp {verb} {len(handles)} đề xuất:")
+    print(f"{by} sắp {verb} {len(handles)} đề xuất:")
     for handle, kind, case, proposal in proposals_module.iter_proposals(plan):
         if handle in handles:
             print(f"  - {handle}: {gate_module.describe(kind, case, proposal)}")
     if not gate_module.confirm(f"Gõ số đề xuất ({len(handles)}) để xác nhận (Enter để huỷ): ", str(len(handles))):
         print("Đã huỷ, không ghi gì.", file=sys.stderr)
         return 3
-    proposals_module.decide(plan, handles, accept=args.accept, by=args.by, note=args.note)
+    proposals_module.decide(plan, handles, accept=args.accept, by=by, note=args.note)
     gate_module.record_decisions(path, plan, handles)
+    gate_module.remember_tester(path, by)
     plan_module.analyse(plan)
     _write_outputs(plan, path)
     print(json.dumps({"plan": str(path), "decision": "accepted" if args.accept else "rejected", "proposals": handles,
@@ -361,7 +368,7 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("approve", help="Approve the plan (gate).")
     p.add_argument("plan")
-    p.add_argument("--by", required=True, help="Name of the approving tester.")
+    p.add_argument("--by", help="Name of the approving tester (default: the one remembered in artifacts/.tester.json).")
     p.set_defaults(func=cmd_approve)
 
     p = sub.add_parser("decide", help="Accept or reject AI proposals (tester decision).")
@@ -370,7 +377,7 @@ def main(argv=None) -> int:
     decision = p.add_mutually_exclusive_group(required=True)
     decision.add_argument("--accept", action="store_true")
     decision.add_argument("--reject", action="store_true")
-    p.add_argument("--by", required=True, help="Name of the deciding tester.")
+    p.add_argument("--by", help="Name of the deciding tester (default: the one remembered in artifacts/.tester.json).")
     p.add_argument("--note", help="Optional note kept with the decision.")
     p.set_defaults(func=cmd_decide)
 
