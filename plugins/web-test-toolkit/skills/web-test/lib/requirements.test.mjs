@@ -58,6 +58,11 @@ test('parseRequirements reads Vietnamese written in NFD and CRLF files', () => {
     ['confirmed', 'confirmed', 'provisional', 'question', 'dropped', 'unknown']);
 });
 
+test('parseRequirements keeps an escaped pipe inside a cell', () => {
+  const md = '| REQ | Mô tả | Trạng thái |\n|---|---|---|\n| REQ-001 | Lọc theo A \\| B | Cần hỏi |\n';
+  assert.deepEqual(parseRequirements(md), [{ id: 'REQ-001', description: 'Lọc theo A | B', status: 'question' }]);
+});
+
 test('parseRequirements returns nothing when there is no requirement table', () => {
   assert.deepEqual(parseRequirements('# Phân tích requirement\n\nChưa có gì.\n'), []);
 });

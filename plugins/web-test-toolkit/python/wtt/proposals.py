@@ -72,7 +72,7 @@ def edit_handle(case_id: str, index: int) -> str:
     return f"{case_id}#{index + 1}"
 
 
-_HANDLE = re.compile(r"^(?P<id>[A-Za-z][A-Za-z0-9]*_TC\d{3})(?:#(?P<n>\d+))?$")
+_HANDLE = re.compile(r"^(?P<id>[A-Za-z][A-Za-z0-9]*_TC\d{3,})(?:#(?P<n>\d+))?$")
 
 
 def iter_proposals(plan: dict):

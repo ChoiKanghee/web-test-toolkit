@@ -82,16 +82,17 @@ if (existsSync(pwPath)) {
   const walk = (suite, file) => {
     const f = suite.file || file;
     for (const s of suite.specs || []) {
-      const result = s.tests?.[0]?.results?.at(-1);
+      // One test per browser project; spec.ok is false when any of them failed.
+      const results = (s.tests || []).map((t) => t.results?.at(-1)).filter(Boolean);
       // test.skip()/test.fixme() leaves spec.ok === true — an unrun case is not a pass.
-      const skipped = result?.status === 'skipped';
+      const skipped = results.length > 0 && results.every((r) => r.status === 'skipped');
       rows.push({
         tool: 'PW',
         title: s.title,
         ok: s.ok === true && !skipped,
         skipped,
         note: '',
-        duration: result?.duration ?? 0,
+        duration: results.reduce((sum, r) => sum + (r.duration ?? 0), 0),
         loc: `${(f || '').split('/').pop()}:${s.line ?? ''}`,
         prio: prioOf(s.title),
         tc: tcOf(s.title),
