@@ -4,6 +4,10 @@ Run `gate.mjs <url>` first (the status command in the web-test skill): it shows 
 
 REQUIREMENTS — requirement-analyst (`artifacts/<host>/requirements.md`, gate G1)
 - [ ] Read every document the tester pointed to (any location, or `artifacts/<host>/requirements/`), or stated that there were none; each listed by path in "Nguồn"
+- [ ] Every file, spec or mockup given in the chat is saved under `artifacts/<host>/requirements/` (dated name, nothing overwritten, no password or token in pasted text) and the tester was told the path
+- [ ] Every document link was saved as a dated `.md` (URL on top, no token in it) with its text, or the tester was asked for the content when it needed a sign-in
+- [ ] Only the newest version of each document was read as a source; older dated files and `requirements/cu/` only for comparison
+- [ ] After a previous approval, only documents changed since it were read (unless the tester asked to re-read everything), and the tester was told which
 - [ ] Ran `explore.mjs`, or `crawl.mjs` for a large or login-gated site (chrome-devtools MCP for hard sites); opened and **looked at** the screenshot(s)
 - [ ] If crawled: read the `site-map.md` warnings (limits, skipped URLs) and stated any incomplete coverage; every access-matrix row that differs between roles is a REQ
 - [ ] Noted redirects, HTTP status, console errors, failed requests

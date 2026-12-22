@@ -183,7 +183,7 @@ npx playwright show-report artifacts/example.com/html-report
 
 | # | Step | Skill | What happens | You approve |
 |---|---|---|---|---|
-| 1 | REQUIREMENTS | [`requirement-analyst`](plugins/web-test-toolkit/skills/requirement-analyst/SKILL.md) | Reads the documents you point it to (anywhere on your machine; your path in the chat is the access confirmation, and they are read in place, not copied), drives headless Chromium over the live site (`explore.mjs` / `crawl.mjs`), and turns both into testable requirements. What no document covers is inferred from the site and marked as such; business rules it can only guess become questions for the PO | `requirements.md` (G1) |
+| 1 | REQUIREMENTS | [`requirement-analyst`](plugins/web-test-toolkit/skills/requirement-analyst/SKILL.md) | Reads the documents you point it to (anywhere on your machine; your path in the chat is the access confirmation, and a folder is read in place; a single file, a pasted spec, a mockup or a document link (Figma, Confluence…) is saved to `requirements/` with a dated name, so every version stays findable; later rounds read only what changed since the last approval, and old versions move to `requirements/cu/` when you ask it to tidy), drives headless Chromium over the live site (`explore.mjs` / `crawl.mjs`), and turns both into testable requirements. What no document covers is inferred from the site and marked as such; business rules it can only guess become questions for the PO | `requirements.md` (G1) |
 | 2 | DESIGN | [`test-designer`](plugins/web-test-toolkit/skills/test-designer/SKILL.md) | Scores risk (probability x impact) and writes a test plan linked to the requirements, covering every requirement, route and control (`coverage.mjs` checks) | `test-plan.md` (G2) |
 | 3 | EXECUTE | [`script-generator`](plugins/web-test-toolkit/skills/script-generator/SKILL.md), [`test-runner`](plugins/web-test-toolkit/skills/test-runner/SKILL.md), [`self-healer`](plugins/web-test-toolkit/skills/self-healer/SKILL.md) | Turns each `Tool=PW` row into a Playwright test, runs the specs, drives `Tool=MCP` cases live, merges both into the quality gate. On failure the healer reproduces on the live page and separates real bugs from broken scripts | `quality-gate.md` (G3) |
 | 4 | ANALYSE | [`result-analyst`](plugins/web-test-toolkit/skills/result-analyst/SKILL.md) | Writes the bug report — one bug per cause, ids stable across runs, evidence saved — and a release recommendation, then exports approved bugs to a Jira CSV | `bug-report.md` (G4) |
@@ -398,7 +398,7 @@ One domain, one self-contained bundle. The host comes from `BASE_URL`, sanitized
 
 ```
 artifacts/example.com/
-├── requirements/        # optional drop folder for requirement documents (docx, pdf, md, xlsx); they may live anywhere
+├── requirements/        # requirement documents (docx, pdf, md, xlsx, mockups) + specs given in the chat, dated; they may live anywhere
 ├── requirements.md      # step 1, approved at G1 — testable requirements, flows, questions
 ├── test-plan.md         # step 2, approved at G2; the gate fills in its Status column
 ├── tests/               # committed — the generated specs
