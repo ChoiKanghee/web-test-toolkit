@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { writeSnapshot } from '../../test-runner/lib/history.mjs';
 import {
-  GateError, PENDING_LINE, approveGate, contentHash, gateStatus, nextStep, parseApproval, readRecord, requireGate,
+  GateError, PENDING_LINE, approveGate, contentHash, rememberTester, rememberedTester, siteBundles, todoBlock, gateStatus, nextStep, parseApproval, readRecord, requireGate,
   unclassifiedFailures,
 } from './approval.mjs';
 import { recordApprovedLines } from './approval.testkit.mjs';
@@ -217,4 +217,58 @@ test('a content change after approval unverifies the gate; Status column and Jir
   assert.equal(contentHash(bug('—', ' ')), contentHash(bug('PROJ-12', ' PROJ-12 ')));
   assert.equal(contentHash(bug('—')), contentHash(bug('—', ' PROJ-12 ')));
   assert.notEqual(contentHash(bug('—')), contentHash(bug('—').replace('Major', 'Minor')));
+});
+
+test('the tester name is remembered under artifacts/, and only site bundles count as sites', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'webtest-artifacts-'));
+  assert.equal(rememberedTester(root), null);
+  rememberTester(root, '  Nguyễn Văn A ');
+  assert.equal(rememberedTester(root), 'Nguyễn Văn A');
+  mkdirSync(path.join(root, 'app.test'));
+  writeFileSync(path.join(root, 'app.test', 'requirements.md'), doc('R', PENDING_LINE));
+  mkdirSync(path.join(root, 'Persona')); // a workbook import: test-plan.yaml, no gated .md
+  writeFileSync(path.join(root, 'Persona', 'test-plan.yaml'), 'function: {}\n');
+  mkdirSync(path.join(root, 'empty.test'));
+  assert.deepEqual(siteBundles(root), ['app.test']);
+  assert.deepEqual(siteBundles(path.join(root, 'missing')), []);
+});
+
+const approveCli = (cwd, args) => new Promise((resolve) => {
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'approve.mjs');
+  const child = execFile(process.execPath, [script, ...args], { cwd },
+    (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stderr }));
+  child.stdin.end();
+});
+
+test('approve.mjs: the URL may be left out only when the folder tests one site', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'webtest-approve-'));
+  assert.match((await approveCli(cwd, ['G1'])).stderr, /Chưa có site nào/);
+  for (const host of ['a.test', 'b.test']) {
+    mkdirSync(path.join(cwd, 'artifacts', host), { recursive: true });
+    writeFileSync(path.join(cwd, 'artifacts', host, 'requirements.md'), doc('R', PENDING_LINE));
+  }
+  const two = await approveCli(cwd, ['g1']);
+  assert.equal(two.code, 2);
+  assert.match(two.stderr, /2 site \(a\.test, b\.test\): ghi rõ URL/);
+  const one = await approveCli(cwd, ['https://a.test', 'G1']);
+  assert.equal(one.code, 3, 'resolved the site, then refused: no terminal');
+  assert.match(one.stderr, /phải do tester tự chạy trong terminal/);
+  assert.equal((await approveCli(cwd, ['G9'])).code, 2);
+  assert.equal((await approveCli(cwd, ['G1', '--by'])).code, 2);
+});
+
+test('todoBlock: the "Việc của bạn trước khi duyệt" block of every gated template, unquoted', () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  for (const [file, gate] of [
+    ['requirement-analyst/templates/requirements.template.md', 'G1'],
+    ['test-designer/templates/test-cases.template.md', 'G2'],
+    ['result-analyst/templates/bug-report.template.md', 'G4'],
+  ]) {
+    const block = todoBlock(readFileSync(path.join(root, file), 'utf8'));
+    assert.match(block, new RegExp(`^\\*\\*Việc của bạn trước khi duyệt \\(${gate}\\)\\*\\*\\n- `), file);
+    assert.doesNotMatch(block, /^>|Duyệt:/m, file);
+  }
+  // NFD text (as some editors save it) still matches; a file without the block gives null.
+  assert.match(todoBlock(`# T\n${PENDING_LINE}\n\n> **Việc của bạn trước khi duyệt (G3)**\n> - Kiểm X\n\nSau.`.normalize('NFD')), /- Kiểm X$/);
+  assert.equal(todoBlock(doc('R', PENDING_LINE)), null);
 });
