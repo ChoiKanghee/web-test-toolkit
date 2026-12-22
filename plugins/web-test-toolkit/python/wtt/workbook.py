@@ -95,8 +95,35 @@ def clean(value) -> Optional[str]:
         return None
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    text = str(value).replace("\r\n", "\n").strip()
+    # NFC: Vietnamese typed as combining marks (Unikey "tổ hợp") must match the same rules as precomposed text.
+    text = unicodedata.normalize("NFC", str(value)).replace("\r\n", "\n").strip()
     return text or None
+
+
+def _merged_fill(ws: Worksheet) -> dict:
+    """(row, column) -> its merged range's top-left value, for every other cell of a merged range
+    (openpyxl reads those as None: a Category merged down three cases would be missing on two)."""
+    filled = {}
+    for cell_range in ws.merged_cells.ranges:
+        value = ws.cell(row=cell_range.min_row, column=cell_range.min_col).value
+        for cell in cell_range.cells:
+            if cell != (cell_range.min_row, cell_range.min_col):
+                filled[cell] = value
+    return filled
+
+
+def _shared_merge(ws: Worksheet, row: int, column: int) -> Optional[str]:
+    """The merged range that a write to (row, column) cannot go into, or would change for other rows too."""
+    for cell_range in ws.merged_cells.ranges:
+        if cell_range.min_row <= row <= cell_range.max_row and cell_range.min_col <= column <= cell_range.max_col:
+            if cell_range.min_row != cell_range.max_row or (row, column) != (cell_range.min_row, cell_range.min_col):
+                return cell_range.coord
+    return None
+
+
+def _merge_problem(ws: Worksheet, test_id: str, row: int, column: int) -> Optional[str]:
+    coord = _shared_merge(ws, row, column)
+    return f"{test_id}: ô {ws.cell(row=row, column=column).coordinate} nằm trong vùng gộp {coord} — sửa tay trong Excel." if coord else None
 
 
 @dataclass
@@ -196,13 +223,16 @@ def read_case_sheet(ws: Worksheet) -> RawSheet:
     if missing:
         raise ValueError(f"Sheet '{ws.title}': missing columns {', '.join(missing)}.")
 
+    filled = _merged_fill(ws)
+    value = lambda row, column: clean(filled.get((row, column), ws.cell(row=row, column=column).value))
     cases = []
     for row in range(first_data_row, ws.max_row + 1):
+        # The id is read as is: the second row of a case merged over two rows is not a second case.
         case_id = clean(ws.cell(row=row, column=columns["id"]).value)
         if not case_id:
             continue
-        values = {name: clean(ws.cell(row=row, column=column).value) for name, column in columns.items()}
-        runs = [clean(ws.cell(row=row, column=column).value) for column in run_columns]
+        values = {name: value(row, column) for name, column in columns.items()}
+        runs = [value(row, column) for column in run_columns]
         cases.append(RawCase(row=row, values=values, runs=runs))
 
     return RawSheet(name=ws.title, meta=_sheet_meta(ws, header_row), columns=columns, cases=cases)
@@ -219,12 +249,14 @@ def read_test_data(ws: Worksheet) -> list:
         if name and name not in columns:
             columns[name] = cell.column
 
+    filled = _merged_fill(ws)
     items = []
     for row in range(header_row + 1, ws.max_row + 1):
         data_id = clean(ws.cell(row=row, column=columns["id"]).value)
         if not data_id:
             continue
-        values = {name: clean(ws.cell(row=row, column=column).value) for name, column in columns.items()}
+        values = {name: clean(filled.get((row, column), ws.cell(row=row, column=column).value))
+                  for name, column in columns.items()}
         items.append(RawDataItem(row=row, values=values))
     return items
 
@@ -341,6 +373,12 @@ def write_automation_marks(path: Path, out_path: Path, sheet_name: str, marks: d
         if case_id and case_id not in rows:
             rows[case_id] = row
 
+    merged = [problem for case_id, mark in marks.items() if case_id in rows
+              and clean(ws.cell(row=rows[case_id], column=mark_column).value) != mark
+              and (problem := _merge_problem(ws, case_id, rows[case_id], mark_column))]
+    if merged:
+        raise ValueError("Không ghi được cột Automation:\n  - " + "\n  - ".join(merged))
+
     result = {"written": [], "unchanged": [], "missing": []}
     for case_id, mark in marks.items():
         if mark not in AUTOMATION_CHOICES:
@@ -449,6 +487,11 @@ def write_case_changes(path: Path, out_path: Path, sheet_name: str, edits: list,
             problems.append(f"{test_id}: không ghi được trường '{plan_field}'.")
         elif PLAN_TO_COLUMN[plan_field] not in columns:
             problems.append(f"{test_id}: sheet không có cột cho '{plan_field}'.")
+        elif test_id in rows and (problem := _merge_problem(ws, test_id, rows[test_id], columns[PLAN_TO_COLUMN[plan_field]])):
+            problems.append(problem)
+    if "note" in columns:
+        problems += [problem for test_id in notes if test_id in rows
+                     and (problem := _merge_problem(ws, test_id, rows[test_id], columns["note"]))]
     for case in new_cases:
         if case["id"] in rows:
             problems.append(f"{case['id']}: mã đã có trong sheet.")
