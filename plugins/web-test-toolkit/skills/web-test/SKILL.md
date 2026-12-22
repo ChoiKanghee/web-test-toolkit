@@ -34,13 +34,16 @@ failure is a confirmed real bug.
 ## Approval gates
 
 Each step ends at a gate **the tester** approves — the tester is the last check, and the next step
-starts only after their approval. They approve in their own terminal:
+starts only after their approval. They approve in a terminal, from the work folder:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" <url> <G1|G2|G3|G4> --by "<tên>"
+node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" <G1|G2|G3|G4>
 ```
 
-It refuses without an interactive terminal, asks them to type the gate, then writes the line under
+The URL is needed only when the work folder tests several sites (`approve.mjs <url> G1`). The name
+is asked the first time and remembered in `artifacts/.tester.json` (`--by "<tên>"` changes it).
+It refuses without an interactive terminal, shows the file's "Việc của bạn trước khi duyệt" block,
+asks them to type the gate, then writes the line under
 the file's title (`> **Duyệt:** ✅ Đã duyệt — <name> — YYYY-MM-DD HH:mm`; pending:
 `> **Duyệt:** ⬜ Chờ duyệt`) and a record in `artifacts/<host>/.approvals/<gate>.json`. An approved
 line without a matching record, or whose file changed after approval, is 🔒 unverified and does not pass. A gate passes when its file is
@@ -53,9 +56,18 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/gate.mjs" https://brse.ai
 shows all four gates and the next step — run it at the start of every session and every step.
 
 Rules for the agent:
-- Never write "Đã duyệt" and never run `approve.mjs` (or the import's `approve` / `decide`): they need
-  the tester's terminal. When the tester says "duyệt" in chat, give them the command filled in (URL,
-  gate, their name from `git config user.name` unless they give another) and wait for `gate.mjs`.
+- Never write "Đã duyệt" and never answer an approval prompt: `approve.mjs` (and the import's `approve` /
+  `decide`) ask the tester to type a confirmation in a real terminal, and that typing is the approval.
+  When a step reaches its gate, or the tester says "duyệt":
+  - **Claude desktop app** (a tool runs a command in the user's own Terminal panel, e.g.
+    `run_in_terminal`): start the command there, in the work folder, then tell the tester in one line
+    which tab to open (it opens in the background; link it when the app allows) and what to type there
+    (their name the first time, then the gate, the function name, or the number of proposals) — it is
+    their call. Send nothing else to that terminal — no confirmation, no Enter, no name. The command
+    must be one line of plain ASCII, so leave out `--by "<tên có dấu>"`: the command asks the name.
+  - **Anywhere else, or when that tool refuses the command** (it takes printable ASCII only, so a plugin
+    path with accented letters fails): give them the command filled in to run themselves.
+  Then wait for `gate.mjs` (or the import's `verify`) before going on.
 - Never try to get around the terminal check (a pseudo-terminal such as `script`, piping the answer) and
   never write under `.approvals/`.
 - Any content change to an approved file resets its line to `⬜ Chờ duyệt` (updating the

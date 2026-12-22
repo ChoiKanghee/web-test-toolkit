@@ -138,10 +138,12 @@ by self-healer in `heal-proposal.md` before G3 — `gate.mjs` lists the unclassi
 ## Gate G3
 The tester approves `quality-gate.md` when the run is trustworthy: every remaining failure is a
 real bug, script faults were fixed and re-run, and the skips are accepted with their reasons.
-Ask for it only when `gate.mjs` shows no unclassified failure. The tester approves it themselves in
-their own terminal: `node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" <url> G3 --by "<tên>"`
-(give them the command filled in). Never write "Đã duyệt" yourself. Wait until `gate.mjs` shows
-G3 ✅, then hand over to `result-analyst`.
+Ask for it only when `gate.mjs` shows no unclassified failure. The tester approves it themselves.
+Hand the approval to the tester as `web-test` describes under "Approval gates": in the Claude desktop
+app, start `node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" G3` in the tester's Terminal panel (work
+folder as its directory; add the URL only when the folder tests several sites) so they only type `G3`;
+elsewhere, or when that tool refuses the command, give them that command to run. Never type into that terminal and never write "Đã duyệt"
+yourself. Wait until `gate.mjs` shows G3 ✅, then hand over to `result-analyst`.
 
 ## Gotchas
 - `report.mjs` needs `BASE_URL` (or a host arg) to know which `artifacts/<host>/` to read.

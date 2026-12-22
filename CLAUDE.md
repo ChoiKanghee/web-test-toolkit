@@ -85,16 +85,20 @@ there until the tester approves**. `plugins/web-test-toolkit/skills/web-test/SKI
 
 Gated files carry one line under their title: `> **Duyệt:** ⬜ Chờ duyệt` or
 `> **Duyệt:** ✅ Đã duyệt — <name> — YYYY-MM-DD HH:mm`. `web-test/lib/approval.mjs` is the only
-reader. Only `web-test/approve.mjs`, run by the tester in their own terminal (it refuses without a
-TTY and asks them to type the gate), writes an approved line, together with
+reader. Only `web-test/approve.mjs [<url>] <gate>` writes an approved line: it refuses without a TTY
+and asks the tester to type the gate (the URL is optional when `artifacts/` holds one site; the
+name is asked once and kept in `artifacts/.tester.json`, shared with the workbook import). It writes,
+together with the line,
 `.approvals/<gate>.json` (name, time and a sha256 of the approved content); an approved line
 without a matching record, or whose file changed after approval, is `unverified` and does not
 pass. The hash leaves out the approval line, the plan's Status column and a bug's Jira key, which
 scripts write after approval (`contentHash` in `approval.mjs`). A gate passes when its file is approved and verified, the previous gate passes, and it was approved no
 earlier than the previous one; G3 also needs every failed TC of the latest `runs/` snapshot named
 in a `heal-proposal.md` written after that run. Blocked scripts exit **3** with the reason.
-The agent never writes "Đã duyệt" or runs an approve command; it gives the tester the command, and
-resets the line when it changes an approved file's content (the hash catches it if it forgets). The workbook import works the same way: `wtt_import.py approve` and
+The agent never writes "Đã duyệt" and never answers an approval prompt. In the Claude desktop app
+it starts the approve command in the tester's own Terminal panel (they type the confirmation);
+elsewhere, or when the panel refuses the command, it gives them the command. Testers are often not technical, so the commands are kept
+short. The agent resets the line when it changes an approved file's content (the hash catches it if it forgets). The workbook import works the same way: `wtt_import.py approve` and
 `decide` need the tester's terminal and write `artifacts/<Function>/.approvals/`. Unit tests write
 records with `web-test/lib/approval.testkit.mjs` (Node) or a pseudo-terminal (`run_cli_tty`, Python).
 The gates stop an agent approving by habit or by mistake; they are not tamper-proof. Anyone,

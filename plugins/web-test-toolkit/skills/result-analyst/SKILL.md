@@ -75,9 +75,12 @@ report resets its approval line to `⬜ Chờ duyệt`; filling a Jira key does 
 ## Hand off (G4), then export
 
 Tell the tester in plain Vietnamese: the recommendation, new / still open / fixed bugs, and the
-path. The tester approves it themselves in their own terminal:
-`node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" <url> G4 --by "<tên>"` (same rule as the
-other gates: never write "Đã duyệt" yourself). Once `gate.mjs` shows G4 ✅:
+path. The tester approves it themselves.
+Hand the approval to the tester as `web-test` describes under "Approval gates": in the Claude desktop
+app, start `node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" G4` in the tester's Terminal panel (work
+folder as its directory; add the URL only when the folder tests several sites) so they only type `G4`;
+elsewhere, or when that tool refuses the command, give them that command to run. Never type into that terminal and never write "Đã duyệt"
+yourself. Once `gate.mjs` shows G4 ✅:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/skills/result-analyst/bugs.mjs" https://app.example.com
