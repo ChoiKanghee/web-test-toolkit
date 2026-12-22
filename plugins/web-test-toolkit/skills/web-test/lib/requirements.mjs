@@ -14,7 +14,8 @@ export const STATUS_LABEL = {
 
 const clean = (text) => text.normalize('NFC').replace(/[*_`]/g, '').trim().toLowerCase();
 const STATUS = new Map(Object.entries(STATUS_LABEL).map(([key, label]) => [clean(label), key]));
-const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+// A pipe written as \| inside a cell (report.mjs escapes them that way) is text, not a column break.
+const cells = (line) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll('\\|', '|'));
 
 /** Every row of the requirement table: `{ id, description, status }`. */
 export function parseRequirements(md) {

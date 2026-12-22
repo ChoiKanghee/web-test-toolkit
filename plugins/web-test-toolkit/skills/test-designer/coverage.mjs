@@ -9,7 +9,7 @@
 // provisional requirement must appear in a TC row of the plan, or in its
 // "không test (và lý do)" section.
 // Output: artifacts/<host>/coverage.md. Exit 0 = no gaps, 1 = gaps or unreadable
-// requirements.md, 2 = nothing to check, 3 = G1 not passed.
+// requirements.md or crawl/site-map.json, 2 = nothing to check, 3 = G1 not passed.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -56,7 +56,13 @@ for (const parts of [['exploration.md'], ...kept]) {
 }
 const siteMapJson = read('crawl', 'site-map.json');
 if (siteMapJson !== null) {
-  const siteMap = JSON.parse(siteMapJson);
+  let siteMap;
+  try {
+    siteMap = JSON.parse(siteMapJson);
+  } catch (error) {
+    console.error(`${path.join(dir, 'crawl', 'site-map.json')} hỏng (${error.message}): chạy lại crawl.mjs rồi thử lại.`);
+    process.exit(1);
+  }
   for (const template of siteMap.templates) {
     routes.push(template.template);
     const evidence = template.evidence && read('crawl', template.evidence);

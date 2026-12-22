@@ -19,6 +19,8 @@ export class LoginError extends Error {
   }
 }
 
+const withoutSlash = (pathname) => pathname.replace(/\/+$/, '') || '/';
+
 /** The role that crawls signed out: it needs no saved session (a public site, or what guests see). */
 export const ANONYMOUS = 'anonymous';
 
@@ -43,11 +45,13 @@ export async function login(browser, { baseUrl, role, stateDir, loginPath = '/lo
     await page.goto(loginPath, { waitUntil: 'domcontentloaded' });
     const limit = timeoutMs ? `up to ${timeoutMs / 60_000} min` : 'as long as it takes';
     console.log(`Sign in as "${role}" in the browser window (waiting ${limit})...`);
+    // Compare paths only: '/login/' or '/auth?next=/' is still the login page on its first, email-only step.
+    const loginPathname = withoutSlash(new URL(loginPath, baseUrl).pathname);
     await page
       .waitForFunction(
-        ({ origin, loginPath: path }) =>
-          location.origin === origin && location.pathname !== path && !document.querySelector('input[type=password]'),
-        { origin: new URL(baseUrl).origin, loginPath },
+        ({ origin, loginPathname: path }) => location.origin === origin
+          && (location.pathname.replace(/\/+$/, '') || '/') !== path && !document.querySelector('input[type=password]'),
+        { origin: new URL(baseUrl).origin, loginPathname },
         { timeout: timeoutMs, polling: 500 },
       )
       .catch(() => {

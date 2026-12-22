@@ -53,6 +53,18 @@ describe('login', () => {
     );
   });
 
+  test('a login path with a query or a trailing slash still waits on the email-only first step', async () => {
+    for (const loginPath of ['/login2?next=/', '/login2/']) {
+      const dir = stateDir();
+      await assert.rejects(
+        login(browser, { baseUrl: fixture.url, role: 'user', stateDir: dir, loginPath, timeoutMs: 800 }),
+        (error) => error instanceof LoginError && error.step === 'not-signed-in',
+        loginPath,
+      );
+      assert.deepEqual(missingSessions(dir, ['user']), ['user'], loginPath);
+    }
+  });
+
   test('nobody signing in times out without writing a session', async () => {
     const dir = stateDir();
 

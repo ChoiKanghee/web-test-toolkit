@@ -29,7 +29,8 @@ AUTOMATED, NOT_AUTOMATED = "Automated", "Not Automated"
 MARK_TO_DECISION = {AUTOMATED: "auto", NOT_AUTOMATED: "manual"}
 TEMPLATE_STATUSES = ("Passed", "Failed", "Blocked", "In progress", "Todo", "N/A")
 
-TEST_ID_PATTERN = re.compile(r"^(?P<function>[A-Za-z][A-Za-z0-9]*)_TC(?P<number>\d{3})$")
+# At least three digits: the template counts _TC001.., and the 1000th case is _TC1000.
+TEST_ID_PATTERN = re.compile(r"^(?P<function>[A-Za-z][A-Za-z0-9]*)_TC(?P<number>\d{3,})$")
 # "5.5MB ..." or "1.1 ..." is text, not item 5 or 1; full-width "１．" counts as a number.
 _NUMBERED_LINE = re.compile(r"^\s*(\d+)[.)．](?!\d)\s*(.*)$")
 
@@ -316,7 +317,7 @@ def analyse(plan: dict) -> dict:
                     break
 
         mentioned = " ".join(case.get("preconditions") or []) + " " + " ".join(case.get("steps") or [])
-        depends = sorted({other for other in re.findall(r"[A-Za-z][A-Za-z0-9]*_TC\d{3}", mentioned)
+        depends = sorted({other for other in re.findall(r"[A-Za-z][A-Za-z0-9]*_TC\d{3,}", mentioned)
                           if other != case_id})
         case["depends_on"] = depends
         for other in depends:
