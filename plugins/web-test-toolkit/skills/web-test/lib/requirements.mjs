@@ -45,12 +45,13 @@ export function parseRequirements(md) {
   return requirements;
 }
 
-/** TC id → the REQ ids its plan row mentions (any column), without duplicates. */
+/** TC id → the REQ ids its plan rows mention (any column), without duplicates. Rows that share a
+ *  TC id add up: a second row must not hide the REQs of the first. */
 export function planRequirements(planMd) {
   const links = new Map();
   for (const line of planMd.split(/\r?\n/)) {
     const tc = /^\|\s*(TC-\d+)\s*\|/.exec(line)?.[1];
-    if (tc) links.set(tc, [...new Set(line.match(/\bREQ-\d+\b/g) ?? [])]);
+    if (tc) links.set(tc, [...new Set([...(links.get(tc) ?? []), ...(line.match(/\bREQ-\d+\b/g) ?? [])])]);
   }
   return links;
 }

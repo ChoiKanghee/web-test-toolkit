@@ -32,6 +32,8 @@ def test_english_label():
     assert english_label("テストケース番号 *\n(TC ID)") == "tc id"
     assert english_label("テスト結果 (Test Result) – Chrome") == "test result"
     assert english_label("plain") is None
+    assert english_label("テストケース番号（TC ID）") == "tc id", "full-width brackets"
+    assert english_label("テストケース番号 (ＴＣ ＩＤ)") == "tc id", "full-width letters"
 
 
 def test_reader_finds_only_the_case_sheet(workbook_path):

@@ -255,8 +255,14 @@ async function visitPage(role, context, url, { probe = false } = {}) {
 
 const visit = (role, context, url, options) => (isFileUrl(url) ? visitFile : visitPage)(role, context, url, options);
 
-/** URLs listed in /sitemap.xml, following a sitemap index one level down. */
+/**
+ * URLs listed in /sitemap.xml, following a sitemap index one level down. Nested sitemaps are read
+ * one at a time with --delay-ms between them, and reading stops at --max-pages × --samples URLs:
+ * an index of hundreds of sitemaps must not hit the site all at once, nor fill the queue with
+ * pages the crawl will never open.
+ */
 async function sitemapUrls(context) {
+  const cap = config.maxPages * config.samples;
   const read = async (url) => {
     try {
       const response = await context.request.get(url, { failOnStatusCode: false, maxRedirects: 0 });
@@ -269,10 +275,22 @@ async function sitemapUrls(context) {
       return { xml: '', urls: [] };
     }
   };
+  const capped = (urls) => {
+    if (urls.length <= cap) return urls;
+    const warning = `sitemap lists more than ${cap} URLs (--max-pages × --samples): only the first ${cap} were queued`;
+    if (!state.limitWarnings.includes(warning)) state.limitWarnings.push(warning);
+    return urls.slice(0, cap);
+  };
   const top = await read(`${origin}/sitemap.xml`);
-  if (!/<sitemapindex/i.test(top.xml)) return top.urls;
+  if (!/<sitemapindex/i.test(top.xml)) return capped(top.urls);
   const nested = top.urls.filter((url) => normalizeUrl(url, origin) !== null && !isUnsafe(url, filters));
-  return (await Promise.all(nested.map(read))).flatMap((sitemap) => sitemap.urls);
+  const urls = [];
+  for (const [i, sitemap] of nested.entries()) {
+    if (urls.length > cap || shouldStop()) break;
+    if (i > 0) await sleep(config.delayMs);
+    urls.push(...(await read(sitemap)).urls);
+  }
+  return capped(urls);
 }
 
 /** Routes declared in the start page's own scripts (see lib/route-discovery.mjs). */

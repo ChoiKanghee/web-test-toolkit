@@ -71,7 +71,8 @@ def english_label(value) -> Optional[str]:
     """'テストケース番号 *\\n(TC ID)' -> 'tc id'; 'テスト結果 (Test Result) – Chrome' -> 'test result'."""
     if not isinstance(value, str):
         return None
-    text = value.strip()
+    # Full-width brackets and letters, as a Japanese keyboard types them ('（ＴＣ ＩＤ）'), read the same.
+    text = unicodedata.normalize("NFKC", value).strip()
     match = _PAREN.search(text)
     if not match:
         match = re.search(r"\(([^()]*)\)", text)
