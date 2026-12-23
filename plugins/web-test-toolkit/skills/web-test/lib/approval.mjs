@@ -181,7 +181,7 @@ export function gateStatus(dir) {
   let previous = null;
   let previousUtc = null;
   for (const { gate, file } of GATES) {
-    const utc = readRecord(dir, gate)?.atUtc ?? null; // records written before 0.7.1 have none
+    const utc = readRecord(dir, gate)?.atUtc ?? null; // records written before 0.8.0 have none
     const full = path.join(dir, file);
     const status = { gate, file };
     if (!existsSync(full)) {

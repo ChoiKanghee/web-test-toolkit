@@ -127,7 +127,7 @@ together with the line,
 without a matching record, or whose file changed after approval, is `unverified` and does not
 pass. The hash leaves out the approval line, the plan's Status column and a bug's Jira key, which
 scripts write after approval (`contentHash` in `approval.mjs`). A gate passes when its file is approved and verified, the previous gate passes, and it was approved no
-earlier than the previous one (compared by `atUtc`; records without it, from before 0.7.1, by the
+earlier than the previous one (compared by `atUtc`; records without it, from before 0.8.0, by the
 local time text); G3 also needs every failed TC of the latest `runs/` snapshot named
 in a `heal-proposal.md` written after that run. Blocked scripts exit **3** with the reason.
 The agent never writes "Đã duyệt" and never answers an approval prompt. In the Claude desktop app
