@@ -3,6 +3,8 @@
 // outline of interactive elements, every link href (visible or not), and a structural
 // skeleton (field/button counts, landmarks) used to spot mis-grouped route templates.
 
+import { isLoginPath, redactUrl } from './url-template.mjs';
+
 /** Attach console/network listeners to `page`; the returned arrays fill as it loads. */
 export function observe(page) {
   const consoleMsgs = [];
@@ -14,7 +16,7 @@ export function observe(page) {
   page.on('pageerror', (e) => consoleMsgs.push({ type: 'pageerror', text: String(e) }));
   page.on('response', (r) => {
     const s = r.status();
-    network.push({ status: s, method: r.request().method(), type: r.request().resourceType(), url: r.url(), failed: s >= 400 });
+    network.push({ status: s, method: r.request().method(), type: r.request().resourceType(), url: redactUrl(r.url()), failed: s >= 400 });
   });
   return { consoleMsgs, network };
 }
@@ -196,7 +198,7 @@ export async function probeFile(context, url, { loginPath = '/login', canFollow 
     const location = response.headers.get('location');
     if (response.status >= 300 && response.status < 400 && location) {
       const next = new URL(location, current).href;
-      if (new URL(next).pathname === loginPath) {
+      if (isLoginPath(new URL(next).pathname, loginPath)) {
         return { outcome: 'login-redirect', status: response.status, method, finalUrl: next };
       }
       if (!canFollow(next)) return { outcome: 'blocked-redirect', status: response.status, method, finalUrl: next };

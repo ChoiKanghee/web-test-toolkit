@@ -322,8 +322,9 @@ def carry_over(new_plan: dict, old_plan: Optional[dict]) -> list:
     """Keep what is still open from the previous plan after a re-import.
 
     - Unwritten edit proposals stay on their case (decided ones keep their decision). A written one is gone once
-      the imported sheet holds its value; otherwise (the original workbook imported again, not the written one)
-      it stays, and blockers() asks for the written file.
+      the imported sheet holds its value, or the plan is imported from the file it was written to (the tester
+      may have changed that cell since); otherwise (the original workbook imported again, not the written one)
+      it stays, and blockers() asks for the written file. A written proposed case goes the same way.
     - Proposed cases stay unless the workbook now has that id. A proposed case that was written and
       is now in the workbook passes its automation decision, review and execution to the imported case.
     Returns the ids of imported cases that came from a proposed case.
@@ -332,6 +333,10 @@ def carry_over(new_plan: dict, old_plan: Optional[dict]) -> list:
         return []
     old_cases = {case.get("id"): case for case in old_plan.get("test_cases") or []}
     old_new = {proposal.get("id"): proposal for proposal in old_plan.get("proposed_cases") or []}
+    # Imported from the very file a proposal was written to: the sheet is the truth now, whatever the
+    # tester did to that cell or row since (edited it, deleted the case). Keeping it would block approval for good.
+    source_file = (new_plan.get("source") or {}).get("file")
+    from_written = lambda proposal: (proposal.get("written") or {}).get("file") == source_file
     landed = []
     for case in new_plan["test_cases"]:
         old = old_cases.get(case["id"])
@@ -342,7 +347,7 @@ def carry_over(new_plan: dict, old_plan: Optional[dict]) -> list:
             in_sheet = {field: normalized(field, current_value(case, field)) == normalized(field, value)
                         for field, value in final.items()}
             kept = [proposal for proposal in old.get("proposals") or []
-                    if not proposal.get("written") or not in_sheet[proposal.get("field")]]
+                    if not proposal.get("written") or not (in_sheet[proposal.get("field")] or from_written(proposal))]
             if kept:
                 case["proposals"] = kept
             continue
@@ -355,7 +360,8 @@ def carry_over(new_plan: dict, old_plan: Optional[dict]) -> list:
                 case["execution"] = proposed["execution"]
             landed.append(case["id"])
     existing = {case["id"] for case in new_plan["test_cases"]}
-    remaining = [proposal for proposal in old_new.values() if proposal.get("id") not in existing]
+    remaining = [proposal for proposal in old_new.values()
+                 if proposal.get("id") not in existing and not (proposal.get("written") and from_written(proposal))]
     if remaining:
         new_plan["proposed_cases"] = remaining
     return landed

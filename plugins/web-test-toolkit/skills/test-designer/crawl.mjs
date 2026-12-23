@@ -33,7 +33,7 @@ import { capturePage, probeFile, renderExploration } from './lib/capture.mjs';
 import { launchOptions, playwrightOrExit } from './lib/playwright.mjs';
 import { extractRoutes, instantiate, scriptUrls } from './lib/route-discovery.mjs';
 import { apiDenial, buildSiteMap, renderSiteMap, sameSite } from './lib/site-map.mjs';
-import { isFileUrl, isUnsafe, normalizeUrl, TemplateIndex } from './lib/url-template.mjs';
+import { isFileUrl, isLoginPath, isUnsafe, normalizeUrl, redactUrl, TemplateIndex } from './lib/url-template.mjs';
 
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
@@ -149,9 +149,9 @@ function intake(href, from) {
     }
     return null;
   }
-  if (new URL(url).pathname === config.loginPath) return null; // visiting it proves nothing
+  if (isLoginPath(new URL(url).pathname, config.loginPath)) return null; // visiting it proves nothing
   if (isUnsafe(url, filters)) {
-    state.unsafeSkipped.add(url);
+    state.unsafeSkipped.add(redactUrl(url));
     return null;
   }
   index.add(url);
@@ -174,7 +174,7 @@ async function openContext(browser, statePath) {
     if (UNGUARDED_TYPES.has(request.resourceType()) || (!write && !isUnsafe(url, filters))) {
       return route.continue();
     }
-    state.unsafeSkipped.add(url);
+    state.unsafeSkipped.add(redactUrl(url));
     return route.abort('blockedbyclient');
   });
   return context;
@@ -219,7 +219,7 @@ async function visitPage(role, context, url, { probe = false } = {}) {
   try {
     const result = await capturePage(page, url, { waitStrategy: 'settled' });
     if (result.isFile) return visitFile(role, context, url, { probe });
-    const loginRedirect = new URL(result.finalUrl).pathname === config.loginPath;
+    const loginRedirect = isLoginPath(new URL(result.finalUrl).pathname, config.loginPath);
     const redirectedTo = loginRedirect ? null : redirectTarget(url, result.finalUrl);
     const record = {
       role, url, kind: 'page', probe,
@@ -309,7 +309,7 @@ function resolveBundleRoute(entry, seenPaths) {
   }
   entry.url = normalizeUrl(route, startUrl);
   if (intake(route, startUrl) !== null) entry.outcome = 'queued';
-  else entry.outcome = new URL(entry.url).pathname === config.loginPath ? 'login-page' : 'unsafe';
+  else entry.outcome = isLoginPath(new URL(entry.url).pathname, config.loginPath) ? 'login-page' : 'unsafe';
 }
 
 /** Breadth-first crawl as one role, `config.concurrency` pages at a time. */
@@ -358,7 +358,7 @@ async function crawlRole(browser, role, statePaths) {
       .get(startUrl, { failOnStatusCode: false, timeout: 15_000 })
       .catch(() => null);
     const landed = check && new URL(check.url());
-    if (check?.ok() && landed.origin === origin && landed.pathname !== config.loginPath) loginRedirects = 0;
+    if (check?.ok() && landed.origin === origin && !isLoginPath(landed.pathname, config.loginPath)) loginRedirects = 0;
     else if (role === ANONYMOUS) roleStop = `role ${ANONYMOUS}: the start page needs a login — guests only see the login page`;
     else roleStop = `session for role ${role} expired — sign in again with login.mjs and re-crawl, coverage incomplete`;
   }
@@ -384,7 +384,11 @@ async function crawlRole(browser, role, statePaths) {
       }
     }
     state.visits.push(record);
-    if (record.loginRedirect) {
+    // A visit that ends on another origin may be an SSO sign-in page: it counts toward the session
+    // check like a login redirect (the record stays "redirected"), which then tells a dead session
+    // from links that merely leave the site.
+    const offSite = /^https?:/.test(record.redirectedTo ?? '');
+    if (record.loginRedirect || offSite) {
       await onLoginRedirect();
       return;
     }

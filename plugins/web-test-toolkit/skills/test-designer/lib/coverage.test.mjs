@@ -39,7 +39,7 @@ const PLAN = `# Test plan
 | TC-001 | P0 | PW | Home | 1. Mở https://app.test/home | Heading | ⬜ |
 | TC-002 | P1 | PW | Tìm | 1. Mở /history; 2. Gõ vào "Search by keyword..."; 3. Chọn "All output languages" | Lọc được | ⬜ |
 | TC-003 | P2 | PW | Chi tiết | 1. Mở /meetings/<id> | Có "Delete selected" | ⬜ |
-| TC-004 | P2 | PW | Gốc | 1. Mở / khi chưa đăng nhập | Về /login | ⬜ |
+| TC-004 | P2 | PW | Gốc | 1. Mở \`/\` khi chưa đăng nhập | Về /login | ⬜ |
 
 ## Độ phủ
 - /settings là ghi chú ngoài bảng, không được tính
@@ -71,8 +71,24 @@ test('routePattern matches a path, fills :params, and respects path boundaries',
   assert.ok(routePattern('/meetings/:id').test('mở /meetings/<id>'));
   assert.ok(routePattern('/meetings/:id').test('mở /meetings/9c57.'));
   assert.ok(!routePattern('/meetings/:id').test('mở /meetings/<id>/live'));
-  assert.ok(routePattern('/').test('mở / khi chưa'));
+  assert.ok(routePattern('/').test('mở `/` khi chưa'));
   assert.ok(!routePattern('/').test('mở /home'));
+});
+
+test('routePattern does not take prose, a non-id word or a missing extension for a route', () => {
+  assert.ok(!routePattern('/').test('đăng nhập / đăng xuất'), 'a bare " / " is prose');
+  assert.ok(!routePattern('/orders/:id').test('mở /orders/new'));
+  assert.ok(routePattern('/orders/:id').test('mở /orders/{id}') && routePattern('/orders/:id').test('mở /orders/42'));
+  assert.ok(routePattern('/products/:slug').test('mở /products/widget-a'), ':slug takes any word');
+  assert.ok(!routePattern('/invoices/:id.pdf').test('mở /invoices/<id>'));
+  assert.ok(routePattern('/invoices/:id.pdf').test('tải /invoices/<id>.pdf'));
+});
+
+test('checkCoverage reads the site own root URL as the root route', () => {
+  const plan = parsePlan('| TC-001 | REQ-001 | P1 | PW | Gốc | 1. Mở https://app.test/ | Có header | ⬜ |\n'
+    + '| TC-002 | REQ-001 | P1 | PW | Home | 1. Mở https://app.test/home | Đăng nhập / đăng xuất | ⬜ |');
+  const result = checkCoverage({ routes: ['/', '/home'], outlines: [], plan, origin: ORIGIN });
+  assert.deepEqual(result.routes.map((r) => [r.route, r.tcs]), [['/', ['TC-001']], ['/home', ['TC-002']]]);
 });
 
 function coverage(routes = ['/', '/home', '/history', '/meetings/:id', '/settings', '/teams/config']) {

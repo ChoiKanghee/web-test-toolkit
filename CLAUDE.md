@@ -123,11 +123,12 @@ reader. Only `web-test/approve.mjs [<url>] <gate>` writes an approved line: it r
 and asks the tester to type the gate (the URL is optional when `artifacts/` holds one site; the
 name is asked once and kept in `artifacts/.tester.json`, shared with the workbook import). It writes,
 together with the line,
-`.approvals/<gate>.json` (name, time and a sha256 of the approved content); an approved line
+`.approvals/<gate>.json` (name, local time, `atUtc` and a sha256 of the approved content); an approved line
 without a matching record, or whose file changed after approval, is `unverified` and does not
 pass. The hash leaves out the approval line, the plan's Status column and a bug's Jira key, which
 scripts write after approval (`contentHash` in `approval.mjs`). A gate passes when its file is approved and verified, the previous gate passes, and it was approved no
-earlier than the previous one; G3 also needs every failed TC of the latest `runs/` snapshot named
+earlier than the previous one (compared by `atUtc`; records without it, from before 0.7.1, by the
+local time text); G3 also needs every failed TC of the latest `runs/` snapshot named
 in a `heal-proposal.md` written after that run. Blocked scripts exit **3** with the reason.
 The agent never writes "Đã duyệt" and never answers an approval prompt. In the Claude desktop app
 it starts the approve command in the tester's own Terminal panel (they type the confirmation);
@@ -168,7 +169,8 @@ the per-domain bundle `artifacts/<host>/` — so `localhost:3000` maps to `artif
 The rule lives only in [lib/bundle.mjs](plugins/web-test-toolkit/skills/test-designer/lib/bundle.mjs)
 (`hostOf`, `sanitizeHost`); every script, `playwright.config.mjs` and `report.mjs` included, goes
 through it. `WEBTEST_HOST` overrides the derived host. Every script takes the site as a URL;
-`report.mjs` also accepts a bare host as its first argument.
+`hostOf` also accepts a bare host (`example.com`, `localhost:3000`), so `gate.mjs`, `approve.mjs`,
+`report.mjs` and `bugs.mjs` take one too.
 
 ### Plugin paths and Playwright
 
@@ -245,6 +247,10 @@ unclassified-failure check read; a TC reported twice keeps its worst result.
 - `explore.mjs` writes the latest page to `artifacts/<host>/exploration.md` (and screenshot,
   console, network) and keeps every page it explored under `explore/<page>/` (folder name from
   `pageDir` in `lib/bundle.mjs`, shared with crawl); `coverage.mjs` reads both.
+- Evidence URLs (`network.json`, failed requests, skipped URLs) have secret-looking query and
+  `#a=b` fragment values replaced by `***` (`redactUrl` in `lib/url-template.mjs`); a crawled
+  page URL itself is kept as is. A hash-routed SPA's `#/path` is part of its route template
+  (`/#/orders/:id`); any other fragment is dropped.
 - `explore.mjs` waits for `networkidle` with a 30s timeout; websocket/long-poll sites time out.
   It still captures what loaded and logs the nav error — switch such sites to chrome-devtools MCP.
 - An empty button label in the exploration outline means an icon-only button; target its

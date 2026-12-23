@@ -69,7 +69,10 @@ cp -n "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/templates/test-cases.template.
 - Cover the categories in the coverage checklist; if you skip one, say why.
 - Write a control's **label as the page shows it** ("Search by keyword...", "Export DOCX") in
   "Các bước" or "Kỳ vọng" — the coverage check matches on it. Routes are written as paths
-  (`/meetings/<id>` covers `/meetings/:id`).
+  (`/meetings/<id>` covers `/meetings/:id`; an `:id` needs a placeholder or a real id, so
+  `/orders/new` does not cover `/orders/:id`, and `/invoices/<id>.pdf` keeps its extension).
+  The root route is written `` `/` `` or as the site's URL (`https://app.example.com/`): a bare
+  " / " in a sentence does not count.
 - Fill "Việc của bạn trước khi duyệt" and leave the approval line at `⬜ Chờ duyệt`.
 
 ## Check coverage (required before hand-off)

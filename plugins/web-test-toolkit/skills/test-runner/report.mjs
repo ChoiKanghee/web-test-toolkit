@@ -33,7 +33,7 @@
 
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { hostOf, sanitizeHost } from '../test-designer/lib/bundle.mjs';
+import { hostOf } from '../test-designer/lib/bundle.mjs';
 import { PENDING_LINE, requireGatesOrExit } from '../web-test/lib/approval.mjs';
 import { parseRequirements, planRequirements } from '../web-test/lib/requirements.mjs';
 import {
@@ -42,8 +42,7 @@ import {
 import { REQ_RESULT, reqCoverage, reqGroup, reqSummary } from './lib/req-coverage.mjs';
 
 // argv[2] is a URL, like every other script takes, or a bare host; without it, BASE_URL.
-const arg = process.argv[2];
-const host = arg && !arg.includes('://') ? sanitizeHost(arg) : hostOf(arg || process.env.BASE_URL);
+const host = hostOf(process.argv[2] || process.env.BASE_URL);
 if (!host) {
   console.error('Thiếu host. Đặt BASE_URL=<url> (hoặc truyền URL làm tham số đầu) để biết đọc artifacts/<host>/ nào.');
   process.exit(1);
@@ -148,7 +147,8 @@ const skipN = (arr) => arr.filter((r) => r.skipped).length;
 // for nothing. `null` = nothing was actually executed at that priority.
 const rate = (arr) => {
   const executed = arr.length - skipN(arr);
-  return executed ? Math.round((passN(arr) / executed) * 100) : null;
+  // Rounded down, in integers: 18/19 = 94.7% must read 94% and stay under the 95% threshold.
+  return executed ? Math.floor((passN(arr) * 100) / executed) : null;
 };
 const fmtRate = (arr) => (rate(arr) === null ? '—' : `${rate(arr)}%`);
 
@@ -171,7 +171,9 @@ if (failN(P0)) {
   rationale = `Mọi P0 pass, nhưng tỉ lệ pass P1 là ${rate(P1)}%, dưới ngưỡng 95%. Chỉ phát hành khi có giám sát chặt và kế hoạch khắc phục.`;
 } else if (failed > 0) {
   decision = 'CONCERNS'; icon = '⚠️';
-  rationale = `Đạt ngưỡng P0/P1, nhưng ${failed} test P2/P3 fail. Chỉ để theo dõi, không chặn.`;
+  const failing = [[P1, 'P1'], [P2, 'P2'], [P3, 'P3']].filter(([arr]) => failN(arr))
+    .map(([arr, prio]) => `${failN(arr)} test ${prio}`).join(', ');
+  rationale = `Đạt ngưỡng P0/P1 (P1 ≥ 95%), nhưng còn fail: ${failing}. Chỉ để theo dõi, không chặn.`;
 } else if (skipped > 0) {
   decision = 'CONCERNS'; icon = '⚠️';
   rationale = `Mọi test đã chạy đều pass, nhưng ${skipped} case (không phải P0) chưa kiểm chứng được. Độ phủ chưa đủ — kiểm chứng lại bằng cách khác trước khi coi lần chạy là sạch.`;

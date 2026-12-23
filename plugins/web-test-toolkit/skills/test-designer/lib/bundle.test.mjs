@@ -21,6 +21,12 @@ test('hostOf sanitizes the port so localhost:3000 maps to localhost_3000', (t) =
   assert.equal(hostOf('http://localhost:3000/login'), 'localhost_3000');
 });
 
+test('hostOf takes a bare host as well as a URL', (t) => {
+  withEnv(t, { WEBTEST_HOST: undefined });
+  assert.equal(hostOf('example.com'), 'example.com');
+  assert.equal(hostOf('Localhost:3000/login'), 'localhost_3000');
+});
+
 test('WEBTEST_HOST overrides the derived host and is sanitized too', (t) => {
   withEnv(t, { WEBTEST_HOST: 'custom:8080' });
   assert.equal(hostOf('https://example.com'), 'custom_8080');

@@ -259,6 +259,22 @@ test('the gate decision and its exit code follow the priority thresholds', async
   }
 });
 
+test('P1 at 94.7% is under the threshold and reads 94%; a P1 failure is named as P1', async () => {
+  // TC-003 (P1) passes through MCP in every bundle, so n passed + 1 failed specs = (n + 1) / (n + 2).
+  const run = async (passedP1) => {
+    const { cwd, dir } = bundle();
+    const p1 = Array.from({ length: passedP1 }, (_, i) => spec(`TC-${100 + i} [P1] case`, 'passed'));
+    writeFileSync(path.join(dir, 'results.json'), JSON.stringify({
+      stats: { startTime: RUN_START.toISOString() },
+      suites: [{ file: 'a.spec.mjs', specs: [spec('TC-001 [P0] login', 'passed'), ...p1, spec('TC-099 [P1] broken', 'failed')] }],
+    }));
+    await runReport(cwd);
+    return gateMd(dir);
+  };
+  assert.match(await run(17), /tỉ lệ pass P1 là 94%, dưới ngưỡng 95%/, '18/19 = 94.7%');
+  assert.match(await run(18), /còn fail: 1 test P1\./, '19/20 = 95% passes the threshold; the failure is a P1 one');
+});
+
 test('hand-written MCP prio/tc in lower case still count: a failed "p0" fails the gate', async () => {
   const { cwd, dir } = bundle();
   const mcp = path.join(dir, 'mcp-results.json');

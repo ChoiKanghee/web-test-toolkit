@@ -341,6 +341,18 @@ def test_carry_over_keeps_written_work_until_the_written_workbook_is_imported(tm
         "Shop_TC006 (case mới): đã ghi vào x nhưng plan chưa import lại từ file đó (import x)."]
 
 
+def test_carry_over_lets_go_of_written_work_once_its_file_is_imported_whatever_the_cell_holds(tmp_path):
+    old = build(tmp_path / "w.xlsx")
+    by_id(old)["Shop_TC002"]["proposals"] = [edit(status="accepted", written={"file": "w2.xlsx", "at": "t"})]
+    old["proposed_cases"] = [new_case(status="accepted", written={"file": "w2.xlsx", "at": "t"})]
+    new = build(tmp_path / "w2.xlsx")  # the written file, but the tester changed that cell and dropped the row
+    P.merge_review(new, old)
+    R.carry_over(new, old)
+    assert "proposals" not in by_id(new)["Shop_TC002"]
+    assert "proposed_cases" not in new
+    assert not [item for item in P.approval_blockers(new) if "chưa import lại" in item]
+
+
 # ---------- CLI ----------
 
 def run_cli(*args, cwd):
