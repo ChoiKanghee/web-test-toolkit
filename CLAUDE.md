@@ -9,8 +9,8 @@ follows a tester's four steps (requirement analysis → test design → executio
 analysis), each ending at a tester approval gate. The "code" is a Claude Code plugin in
 `plugins/web-test-toolkit/`: the `web-test` orchestrator and six step skills, the `test-case-import` skill and a `setup` skill
 under `skills/`, plus the Node scripts they drive (`explore.mjs`, `crawl.mjs`, `login.mjs`,
-`coverage.mjs`, `report.mjs`, `gate.mjs`, `bugs.mjs`) and small shared libs in
-`test-designer/lib/`, `test-runner/lib/`, `web-test/lib/` and `result-analyst/lib/`. The workbook
+`overview.mjs`, `coverage.mjs`, `report.mjs`, `gate.mjs`, `bugs.mjs`) and small shared libs in
+`test-designer/lib/`, `test-runner/lib/`, `web-test/lib/`, `requirement-analyst/lib/` and `result-analyst/lib/`. The workbook
 import (`test-case-import`) is Python: `python/wtt_import.py` and `python/wtt/`, tests in `python/tests/`. It tests
 *other* websites black-box, from a URL plus whatever requirement documents the tester has.
 There is no source code of the target under test here.
@@ -33,6 +33,7 @@ node plugins/web-test-toolkit/skills/test-designer/explore.mjs https://example.c
 node plugins/web-test-toolkit/skills/test-designer/login.mjs https://example.com --role admin --login-path /login   # tester signs in by hand -> .auth/admin.json
 node plugins/web-test-toolkit/skills/test-designer/crawl.mjs https://example.com --roles admin --login-path /login   # multi-page, multi-role -> crawl/site-map.md
 node plugins/web-test-toolkit/skills/test-designer/crawl.mjs https://example.com --roles anonymous                    # no login: crawls signed out
+npm run overview -- https://example.com            # requirements.md -> overview.html (mind map + flow diagrams), no gate
 
 # 2 DESIGN
 node plugins/web-test-toolkit/skills/test-designer/coverage.mjs https://example.com  # plan vs requirements + exploration -> coverage.md; exit 1 = gaps, 3 = G1 not passed
@@ -90,7 +91,8 @@ there until the tester approves**. `plugins/web-test-toolkit/skills/web-test/SKI
    `requirements/cu/`, never deletes), runs
    `explore.mjs` / `crawl.mjs` (evidence: `exploration.md`, `screenshot.png`, `console.json`,
    `network.json`, `crawl/`), and writes `requirements.md`: testable `REQ-NNN`s with a source and
-   a status, business flows, open questions. → **G1**
+   a status, business flows, open questions; `overview.mjs` redraws it as `overview.html` (markmap
+   mind map + a mermaid diagram per flow, from jsDelivr; plain text offline) after every change. → **G1**
 2. **test-designer** — scores risks and writes `test-plan.md` from
    `templates/test-cases.template.md`, linking each TC to REQs; `coverage.mjs` must exit 0. → **G2**
 3. **script-generator** emits one `test()` per `Tool=PW` row (for an approved workbook

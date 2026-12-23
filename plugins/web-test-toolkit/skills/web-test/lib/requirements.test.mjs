@@ -31,12 +31,12 @@ const REQUIREMENTS = `# Phân tích requirement — app.test
 
 test('parseRequirements reads id, description and status by header name', () => {
   assert.deepEqual(parseRequirements(REQUIREMENTS), [
-    { id: 'REQ-001', description: 'Sai mật khẩu thì báo lỗi', status: 'confirmed' },
-    { id: 'REQ-002', description: 'Không lỗi JS', status: 'confirmed' },
-    { id: 'REQ-003', description: 'Tìm đơn theo mã', status: 'provisional' },
-    { id: 'REQ-004', description: 'Phí ship < 500k', status: 'question' },
-    { id: 'REQ-005', description: 'Xuất PDF', status: 'dropped' },
-    { id: 'REQ-006', description: 'Gì đó', status: 'unknown' },
+    { id: 'REQ-001', group: 'Đăng nhập', description: 'Sai mật khẩu thì báo lỗi', status: 'confirmed' },
+    { id: 'REQ-002', group: 'Chung', description: 'Không lỗi JS', status: 'confirmed' },
+    { id: 'REQ-003', group: 'Đơn hàng', description: 'Tìm đơn theo mã', status: 'provisional' },
+    { id: 'REQ-004', group: 'Đơn hàng', description: 'Phí ship < 500k', status: 'question' },
+    { id: 'REQ-005', group: 'Cũ', description: 'Xuất PDF', status: 'dropped' },
+    { id: 'REQ-006', group: 'Lạ', description: 'Gì đó', status: 'unknown' },
   ]);
 });
 
@@ -49,7 +49,7 @@ test('parseRequirements finds the description and status columns wherever they a
   const reordered = `| REQ | Trạng thái | Nguồn | Mô tả |
 |---|---|---|---|
 | REQ-009 | Cần hỏi | Suy luận | Phí ship |`;
-  assert.deepEqual(parseRequirements(reordered), [{ id: 'REQ-009', description: 'Phí ship', status: 'question' }]);
+  assert.deepEqual(parseRequirements(reordered), [{ id: 'REQ-009', group: '', description: 'Phí ship', status: 'question' }]);
 });
 
 test('parseRequirements reads Vietnamese written in NFD and CRLF files', () => {
@@ -60,7 +60,7 @@ test('parseRequirements reads Vietnamese written in NFD and CRLF files', () => {
 
 test('parseRequirements keeps an escaped pipe inside a cell', () => {
   const md = '| REQ | Mô tả | Trạng thái |\n|---|---|---|\n| REQ-001 | Lọc theo A \\| B | Cần hỏi |\n';
-  assert.deepEqual(parseRequirements(md), [{ id: 'REQ-001', description: 'Lọc theo A | B', status: 'question' }]);
+  assert.deepEqual(parseRequirements(md), [{ id: 'REQ-001', group: '', description: 'Lọc theo A | B', status: 'question' }]);
 });
 
 test('parseRequirements returns nothing when there is no requirement table', () => {
