@@ -1,0 +1,3 @@
+# sha256 of lowercased client-project names, one per line (dev/denylist.mjs). Add with: node dev/denylist.mjs add "<name>"
+f79ea5a011a45af9b7fed192d9feda923825eb39c76c2f2b8c578831694e6e5f
+5e815286bca594454b291f3b0350ec22aab6de20b6d9efeec67d604f6bce65ee

@@ -63,12 +63,27 @@ proposal in the user's language, in plain words, and save the same content to
    (result-analyst groups TCs with the same cause into one bug). These tests stay red.
    **Every failed TC of the latest run must appear in `heal-proposal.md`** — `gate.mjs`
    counts the missing ones as unclassified, and G3 cannot pass while any remain.
-2. **Test fixes** — one row each: TC, what went wrong in plain words ("the Upload button opens
+   A row belongs here only when all of these hold; the first "no" moves it to 2 or 3:
+   - you reproduced it on the live page yourself, not only in the test run;
+   - what happens contradicts a REQ that is `Đã xác nhận` — against a `Chấp nhận tạm` REQ, say
+     the page changed from its baseline, not that it is wrong;
+   - a user can reach it the way the steps say, without a shortcut only the test takes;
+   - it is not the environment or the data (see 2).
+2. **Not the app, not the script** — failures neither a bug report nor a test fix would settle.
+   One row each: TC, which kind, what you saw, and who or what settles it:
+   - *environment*: the site or staging is down, slow, rate-limiting or in maintenance; the
+     saved session expired (the tester signs in again with `login.mjs`);
+   - *data*: a seed record the case reads is gone or changed on the site;
+   - *outside service*: a payment sandbox, map, captcha or mail service failing on its own side;
+   - *expectation*: the site does what the requirements say, or the REQ is `Cần hỏi`, so the
+     plan's expected result is the open question (back to the PO through requirement-analyst).
+   These tests stay red; they are not bugs, and the tester accepts them at G3.
+3. **Test fixes** — one row each: TC, what went wrong in plain words ("the Upload button opens
    a window first; the test expected a file picker"), and what the test will do instead.
-3. **Passed, but wrong** — a test that passed for the wrong reason is worse than a failure;
+4. **Passed, but wrong** — a test that passed for the wrong reason is worse than a failure;
    list it with the same two columns.
-4. Ask one question: apply the test fixes and re-run the whole suite? **Only after a yes**,
-   edit the specs, re-run, and loop until the remaining failures are all real bugs.
+5. Ask one question: apply the test fixes and re-run the whole suite? **Only after a yes**,
+   edit the specs, re-run, and loop until every remaining failure is in 1 or 2.
 
 Show code only if the user asks for it.
 

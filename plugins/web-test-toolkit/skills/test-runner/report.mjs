@@ -16,6 +16,8 @@
 //       note (optional string) = why it was skipped, or evidence behind a verdict. A
 //         skipped record should always carry one; it is printed in the gate report.
 //   artifacts/<host>/requirements.md, test-plan.md (REQ ↔ TC links), runs/*.json (history)
+//   `anomaly` annotations of passed Playwright tests (tests/fixtures.mjs: page errors, console
+//     errors, 5xx) and durations far from a TC's normal: listed as "Dấu hiệu lạ", never scored
 // Writes:
 //   artifacts/<host>/quality-gate.md     (approval line reset to "Chờ duyệt" on every run)
 //   artifacts/<host>/runs/<runId>.json   (this run; reporting the same run again overwrites it)
@@ -34,10 +36,11 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hostOf } from '../test-designer/lib/bundle.mjs';
+import { redactUrl } from '../test-designer/lib/url-template.mjs';
 import { PENDING_LINE, requireGatesOrExit } from '../web-test/lib/approval.mjs';
 import { parseRequirements, planRequirements } from '../web-test/lib/requirements.mjs';
 import {
-  compareRuns, historyStrip, previousSnapshot, readSnapshots, runIdOf, snapshotCases, writeSnapshot,
+  compareRuns, durationAnomalies, historyStrip, previousSnapshot, readSnapshots, runIdOf, snapshotCases, writeSnapshot,
 } from './lib/history.mjs';
 import { REQ_RESULT, reqCoverage, reqGroup, reqSummary } from './lib/req-coverage.mjs';
 
@@ -86,12 +89,16 @@ if (existsSync(pwPath)) {
       // test.skip()/test.fixme(), and a test that never started (Ctrl-C, maxFailures, global
       // timeout: no result at all), leave spec.ok === true — an unrun case is not a pass.
       const skipped = (s.tests || []).every((t) => (t.results?.at(-1)?.status ?? 'skipped') === 'skipped');
+      // Playwright copies runtime annotations onto both the result and the test; read one of them.
+      const anomalies = [...new Set((s.tests || []).flatMap((t) => (t.results?.at(-1)?.annotations ?? t.annotations ?? [])
+        .filter((a) => a.type === 'anomaly' && a.description).map((a) => a.description)))];
       rows.push({
         tool: 'PW',
         title: s.title,
         ok: s.ok === true && !skipped,
         skipped,
         note: '',
+        anomalies,
         duration: results.reduce((sum, r) => sum + (r.duration ?? 0), 0),
         loc: `${(f || '').split('/').pop()}:${s.line ?? ''}`,
         prio: prioOf(s.title),
@@ -194,6 +201,32 @@ const changes = previous ? compareRuns(snapshot, previous) : null;
 const strip = historyStrip([...earlier.filter((s) => s.runId < runId), snapshot]);
 const unstable = strip.filter((s) => s.unstable);
 
+// ---- Anomalies: something looked wrong on a test that passed. Never changes the decision. ----
+// Site text is evidence: one line, secrets in URLs hidden, cut short.
+const oneLine = (text) => {
+  const flat = String(text).replace(/\s+/g, ' ').replace(/https?:\/\/[^\s'"<>()]+/g, (url) => redactUrl(url)).trim();
+  return flat.length > 160 ? `${flat.slice(0, 159)}…` : flat;
+};
+const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
+const SHOWN = 3;
+const anomalies = [
+  ...rows.filter((r) => r.ok && r.anomalies?.length).map((r) => ({
+    tc: r.tc, prio: r.prio, sign: 'Lỗi trên trang khi test vẫn pass',
+    now: [...r.anomalies.slice(0, SHOWN).map(oneLine), r.anomalies.length > SHOWN && `+${r.anomalies.length - SHOWN} lỗi khác`].filter(Boolean),
+    normal: 'không có lỗi',
+    next: 'Xem lỗi trong HTML report của TC này: lỗi của site → báo bug ở bước 4; lỗi bên thứ ba hoặc đã biết → bỏ qua.',
+  })),
+  ...durationAnomalies([...earlier, snapshot], snapshot).map((a) => ({
+    tc: a.tc, prio: a.prio,
+    sign: a.kind === 'slower' ? 'Chạy chậm bất thường' : 'Chạy nhanh bất thường',
+    now: [secs(a.durationMs)],
+    normal: `${secs(a.medianMs)} (trung vị ${a.runs} lần pass trước)`,
+    next: a.kind === 'slower'
+      ? 'Mở trang đó xem có chậm thật không (trang, API, mạng); chậm thật thì ghi nhận với dev.'
+      : 'Kiểm tra test còn đi đủ các bước không: một bước bị bỏ qua hay trang chuyển hướng sớm cũng làm test nhanh hơn.',
+  })),
+].sort((a, b) => a.prio.localeCompare(b.prio) || a.tc.localeCompare(b.tc, 'en', { numeric: true }));
+
 // ---- Requirements (G2 passed, so both files exist) ----
 const planReqs = planRequirements(readFileSync(planPath, 'utf8'));
 const requirements = parseRequirements(readFileSync(reqPath, 'utf8'));
@@ -209,8 +242,9 @@ const sorted = [...rows].sort((a, b) => a.prio.localeCompare(b.prio) || a.tc.loc
 
 const todo = [
   changes?.newFail.length && `Xem trước ${changes.newFail.length} TC mới fail: ${changes.newFail.join(', ')}.`,
-  failed && `Kiểm heal-proposal.md: mọi TC fail (${fails.map((r) => r.tc).join(', ')}) phải có ở đó, là bug thật hay lỗi script.`,
+  failed && `Kiểm heal-proposal.md: mọi TC fail (${fails.map((r) => r.tc).join(', ')}) phải có ở đó: bug thật, lỗi do môi trường/dữ liệu/yêu cầu chưa rõ, hay lỗi script.`,
   skipped && `Chấp nhận hoặc không chấp nhận ${skipped} case chưa kiểm chứng được (lý do ở mục "Chưa kiểm chứng").`,
+  anomalies.length && `Xem ${anomalies.length} dấu hiệu lạ ở TC đã pass (${[...new Set(anomalies.map((a) => a.tc))].join(', ')}): không đổi quyết định, bạn chọn cái nào thành bug.`,
   unstable.length && `${unstable.length} TC không ổn định (${unstable.map((s) => s.tc).join(', ')}): nghĩ tới test flaky trước khi kết luận là bug.`,
 ].filter(Boolean);
 if (!todo.length) todo.push('Không có fail, skip hay thay đổi bất thường: đọc quyết định và độ phủ requirement rồi duyệt.');
@@ -238,6 +272,12 @@ const skipSection = skips.length
   ? '_Không tính vào tỉ lệ pass. Đây là câu hỏi còn mở, không phải kết quả — kiểm chứng lại bằng cách khác trước khi coi lần chạy là đầy đủ._\n\n'
     + skips.map(bullet).join('\n')
   : '_Không có case chưa kiểm chứng._';
+
+const anomalySection = anomalies.length
+  ? '_Test vẫn pass nên quyết định không đổi. Dấu hiệu lạ chưa phải bug: bạn quyết định cái nào báo ở bước 4._\n\n'
+    + ['| TC | Dấu hiệu | Lần này | Bình thường | Nên làm |', '|---|---|---|---|---|',
+      ...anomalies.map((a) => `| ${a.tc} [${a.prio}] | ${a.sign} | ${a.now.map(cell).join('<br>')} | ${cell(a.normal)} | ${cell(a.next)} |`)].join('\n')
+  : '_Không có dấu hiệu lạ ở các TC đã pass._';
 
 const REQ_GROUPS = [
   ['confirmed', 'Đã xác nhận', ''],
@@ -289,6 +329,10 @@ ${failSection}
 
 ${skipSection}
 
+## Dấu hiệu lạ (chưa phải bug)
+
+${anomalySection}
+
 ## Độ phủ requirement
 
 ${reqSection}
@@ -328,6 +372,7 @@ quality_gate:
   run_id: ${runId}
   decision: ${decision}
   totals: { total: ${total}, passed: ${passed}, failed: ${failed}, skipped: ${skipped} }
+  anomalies: ${anomalies.length}
   pass_rate: { p0: ${rate(P0) ?? 'null'}, p1: ${rate(P1) ?? 'null'}, p2: ${rate(P2) ?? 'null'}, p3: ${rate(P3) ?? 'null'}, overall: ${rate(rows) ?? 'null'} }
   thresholds: { p0: 100, p1: 95 }
   requirements: { confirmed_passed: ${reqTotals.confirmed_passed}, confirmed_total: ${reqTotals.confirmed_total}, provisional_passed: ${reqTotals.provisional_passed}, provisional_total: ${reqTotals.provisional_total}, questions: ${reqTotals.questions} }
@@ -365,6 +410,10 @@ if (fails.length) {
 if (skips.length) {
   console.log('Chưa kiểm chứng — không tính vào tỉ lệ pass:');
   for (const r of skips) console.log(`  ⏭️ ${r.tc} [${r.prio}] (${r.tool}) ${cleanTitle(r.title)}${r.note ? ` — ${r.note}` : ''}`);
+}
+if (anomalies.length) {
+  console.log('Dấu hiệu lạ ở TC đã pass — không đổi quyết định:');
+  for (const a of anomalies) console.log(`  🔎 ${a.tc} [${a.prio}] ${a.sign}: ${a.now[0]}`);
 }
 for (const w of historyWarnings) console.log(`⚠️ Bỏ qua snapshot hỏng: ${w}`);
 console.log(`Báo cáo : ${OUT} — chờ Tester duyệt (G3)`);

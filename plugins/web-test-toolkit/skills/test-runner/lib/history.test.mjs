@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  compareRuns, historyStrip, previousSnapshot, readSnapshots, runIdOf, snapshotCases, writeSnapshot,
+  compareRuns, durationAnomalies, historyStrip, previousSnapshot, readSnapshots, runIdOf, snapshotCases, writeSnapshot,
 } from './history.mjs';
 
 const run = (runId, statuses) => ({
@@ -21,16 +21,16 @@ test('runIdOf makes a sortable file-safe id from a date', () => {
 test('snapshotCases keeps the worst result of a TC reported twice and drops rows without an id', () => {
   const cases = snapshotCases([
     { tc: 'TC-010', prio: 'P1', tool: 'PW', ok: true, skipped: false },
-    { tc: 'TC-002', prio: 'P0', tool: 'PW', ok: true, skipped: false },
-    { tc: 'TC-002', prio: 'P0', tool: 'MCP', ok: false, skipped: false },
+    { tc: 'TC-002', prio: 'P0', tool: 'PW', ok: true, skipped: false, duration: 1500 },
+    { tc: 'TC-002', prio: 'P0', tool: 'MCP', ok: false, skipped: false, duration: 500 },
     { tc: 'TC-003', prio: 'P2', tool: 'PW', ok: false, skipped: true },
     { tc: 'TC-003', prio: 'P2', tool: 'PW', ok: true, skipped: false },
     { tc: '—', prio: 'P1', tool: 'PW', ok: false, skipped: false },
   ]);
   assert.deepEqual(cases, [
-    { tc: 'TC-002', prio: 'P0', tool: 'MCP', status: 'failed' },
-    { tc: 'TC-003', prio: 'P2', tool: 'PW', status: 'skipped' },
-    { tc: 'TC-010', prio: 'P1', tool: 'PW', status: 'passed' },
+    { tc: 'TC-002', prio: 'P0', tool: 'MCP', status: 'failed', durationMs: 2000 },
+    { tc: 'TC-003', prio: 'P2', tool: 'PW', status: 'skipped', durationMs: 0 },
+    { tc: 'TC-010', prio: 'P1', tool: 'PW', status: 'passed', durationMs: 0 },
   ]);
 });
 
@@ -91,4 +91,29 @@ test('historyStrip lists only TCs that changed, and flags two or more changes as
     { tc: 'TC-002', statuses: ['passed', 'passed', 'passed', 'failed', 'failed'], changes: 1, unstable: false },
   ]);
   assert.deepEqual(historyStrip([run('A0', { 'TC-001': 'failed' })]), []);
+});
+
+test('durationAnomalies compares a passed PW case with the median of its earlier passes', () => {
+  const at = (runId, cases) => ({ runId, cases: cases.map(([tc, status, durationMs, tool = 'PW']) => ({ tc, prio: 'P1', tool, status, durationMs })) });
+  const history = [
+    at('r1', [['TC-001', 'passed', 3000], ['TC-002', 'passed', 9000], ['TC-003', 'passed', 300], ['TC-004', 'passed', 3000], ['TC-005', 'passed', 3000, 'MCP']]),
+    at('r2', [['TC-001', 'passed', 2000], ['TC-002', 'passed', 8000], ['TC-003', 'passed', 200], ['TC-004', 'failed', 100], ['TC-005', 'passed', 3000, 'MCP']]),
+    at('r3', [['TC-001', 'passed', 4000], ['TC-002', 'passed', 10000], ['TC-003', 'passed', 100], ['TC-004', 'passed', 3000], ['TC-005', 'passed', 3000, 'MCP']]),
+    at('r0', [['TC-001', 'passed', 3000]]), // order in the array does not matter, runId does
+  ];
+  const current = at('r4', [
+    ['TC-001', 'passed', 12000], // 4x the median 3s → slower
+    ['TC-002', 'passed', 2500], // under a third of 9s → faster
+    ['TC-003', 'passed', 1000], // 5x, but only 0.8s more: noise
+    ['TC-004', 'passed', 30000], // two earlier passes only: no normal yet
+    ['TC-005', 'passed', 30000, 'MCP'], // MCP timings are hand-written
+    ['TC-006', 'failed', 30000],
+  ]);
+  assert.deepEqual(durationAnomalies([...history, current], current), [
+    { tc: 'TC-001', prio: 'P1', kind: 'slower', durationMs: 12000, medianMs: 3000, runs: 4 },
+    { tc: 'TC-002', prio: 'P1', kind: 'faster', durationMs: 2500, medianMs: 9000, runs: 3 },
+  ]);
+  // Snapshots written before durations were recorded give no normal.
+  const old = ['o1', 'o2', 'o3'].map((runId) => ({ runId, cases: [{ tc: 'TC-001', prio: 'P1', tool: 'PW', status: 'passed' }] }));
+  assert.deepEqual(durationAnomalies([...old, current], current), []);
 });

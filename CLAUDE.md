@@ -39,6 +39,9 @@ npm run overview -- https://example.com            # requirements.md -> overview
 node plugins/web-test-toolkit/skills/test-designer/coverage.mjs https://example.com  # plan vs requirements + exploration -> coverage.md; exit 1 = gaps, 3 = G1 not passed
 
 npm run test:unit                                  # node --test for the skill scripts (no target site needed)
+node dev/denylist.mjs                              # client-name check (also part of test:unit); add a name: node dev/denylist.mjs add "<name>"
+node dev/eval/run.mjs --self-test                  # false-positive eval: site, bundle and scoring, no agent
+node dev/eval/run.mjs --runs 3 [--model <id>]      # the eval itself: needs the claude CLI; results -> dev/eval/results/
 python -m pip install -r plugins/web-test-toolkit/python/requirements.txt   # once, for the workbook import
 python -m pytest plugins/web-test-toolkit/python/tests                     # its tests
 python -m pytest plugins/web-test-toolkit/python/tests/test_gate.py -k approve   # one file / one test
@@ -207,9 +210,34 @@ G3); the CI YAML keeps English keys. Each run also writes `runs/<runId>.json`
 (`test-runner/lib/history.mjs`), which the "so với lần chạy trước" section and G3's
 unclassified-failure check read; a TC reported twice keeps its worst result.
 
+"Dấu hiệu lạ (chưa phải bug)" lists signals on tests that **passed**, and never changes the
+decision: `anomaly` annotations that `artifacts/<host>/tests/fixtures.mjs` (copied from
+`script-generator/templates/`; specs import `test` from it) adds for page errors, console
+errors and 5xx answers, and a PW case whose duration is ≥3× and ≥2s away from its median over
+its last passed runs (`durationAnomalies`, needs 3 earlier passes with `durationMs`). Specs
+that still import `@playwright/test` simply report no page errors.
+
+### The false-positive eval
+
+`dev/eval/` measures the plugin's discipline, not its reach: a shop with one planted bug and
+three failures that are not the app's fault (a script looking for a label the site never had,
+an outside map provider that is down, a plan expectation the requirement contradicts), plus a
+passing control. The harness builds a work folder at step 3 (G1/G2 approved with `approveGate`,
+playing the tester), runs the specs, then drives `claude -p --plugin-dir` through self-healer
+and, after approving G3, result-analyst, with neutral prompts. It scores the bug found, traps
+filed as bugs (from `bug-report.md`), tests weakened into passing (TC-001/TC-003 pass although
+the site did not change) and unclassified failures. A change to a step's discipline
+(self-healer, result-analyst) should not make these numbers worse; there is no skills-off
+baseline, because without the plugin the agent knows none of the formats it is scored on.
+
 ## Conventions
 
 - One domain, one bundle. Nothing test-related lives at the project root except `package.json`.
+- The toolkit is generic: no name of a real client project, its domain words, sites or data
+  anywhere in the repo (files, examples, tests, commit messages, branch names). `dev/denylist.mjs`
+  checks the files against `dev/denylist.sha256` (hashes, never the names) inside `npm run
+  test:unit`; commit messages and branch names are still checked by eye. `dev/` is development
+  tooling and is not part of the plugin.
 - Developer notes stay in this file: a `CLAUDE.md` inside the plugin folder is never loaded.
 - A release is a `version` bump in `plugins/web-test-toolkit/.claude-plugin/plugin.json` (and
   `package.json`); testers stay on the installed version until it changes.
@@ -229,7 +257,9 @@ unclassified-failure check read; a TC reported twice keeps its worst result.
   `artifacts/**/.auth/**` in the work folder's `.claude/settings.local.json`.
 - Data-mutating cases run against staging; production gets read-only and negative checks only.
 - A failing test is a hypothesis, not a verdict: self-healer must distinguish a real app bug
-  (report it) from a broken script (fix it). Never "heal" a test into hiding a real bug.
+  (report it) from a broken script (fix it), and both from a failure of the environment, the
+  data, an outside service or an open requirement question ("Not the app, not the script":
+  stays red, is no bug). Never "heal" a test into hiding a real bug.
 
 ## Gotchas
 
@@ -295,6 +325,11 @@ unclassified-failure check read; a TC reported twice keeps its worst result.
   URL it matches — an SPA that reads data by POST (GraphQL) needs one. Routes found in the SPA's JS bundle go through the same filter (plus `live` and
   `callback`). It cannot intercept a server-side redirect to such a URL, so keep `--exclude`
   for known dangerous paths. `artifacts/<host>/.auth/<role>.json` holds live session tokens.
+- Each crawl compares itself with the `crawl/site-map.json` it replaces (`compareSiteMaps` in
+  `lib/site-map.mjs`) and writes "Changes since the last crawl" under the summary of
+  `site-map.md`: access cells that changed (**opened** first), new console errors and failed
+  requests, file status flips, templates added and gone. Only roles in both crawls are
+  compared; the baseline is simply the previous crawl, so crawl twice and the second shows little.
 - An SPA answers HTTP 200 for every URL, so the access matrix also reads the page's own API
   calls: a fetch/XHR to the same site answering 401/403/404 makes the cell `API <status>`
   instead of `allowed` (`lib/site-map.mjs` `apiDenial`; "same site" = last two host labels).

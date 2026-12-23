@@ -1,6 +1,6 @@
 // Template spec — copy to artifacts/<site>/tests/<area>.spec.mjs and fill in.
 // Each test() maps to a TC-NNN in the matching artifacts/<site>/test-plan.md.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs'; // copied next to the specs, see fixtures.mjs
 
 test.describe('<SITE> — <area>', () => {
   // TC-NNN — <name>

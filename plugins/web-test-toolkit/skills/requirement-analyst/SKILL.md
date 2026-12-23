@@ -176,6 +176,12 @@ follows same-origin links, `sitemap.xml` and the routes declared in the SPA's JS
 (`/orders/:id`), and writes `artifacts/<host>/crawl/site-map.md`. Read it before anything else:
 - **Warnings at the top** mean coverage is incomplete (page or time limit, rate limiting, a
   session that kept expiring). Say so in the analysis.
+- **Changes since the last crawl** (from the second crawl of a site on) compares with the
+  site map this crawl replaced. An access cell marked **opened** (a role can now open what it
+  could not) goes to the tester first: if the requirements say that role must not, it is a
+  likely authorization regression. New templates are features to analyse; templates gone may
+  be removed features (or, after a limited crawl, unvisited) — ask before dropping their REQs.
+  New console errors and file status flips are leads, not bugs.
 - **Templates / Files** are the feature areas; `URLs seen` shows how big each is. Open
   `crawl/pages/<...>/exploration.md` (and its screenshot) only for templates you judge risky.
 - **Access matrix** rows where roles differ are authorization rules: each is a REQ

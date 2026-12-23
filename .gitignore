@@ -34,3 +34,6 @@ playwright/.cache/
 # --- python ---
 __pycache__/
 .pytest_cache/
+
+# --- dev/eval output (per machine) ---
+dev/eval/results/

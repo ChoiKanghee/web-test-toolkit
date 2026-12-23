@@ -1,6 +1,6 @@
 // example.com — login surface (black-box). Each test maps to a TC in
 // artifacts/example.com/test-plan.md. Run: BASE_URL=https://example.com npx playwright test
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs'; // templates/fixtures.mjs, copied next to the specs
 
 test.describe('example.com — login', () => {
   // TC-001 — home redirects to /login

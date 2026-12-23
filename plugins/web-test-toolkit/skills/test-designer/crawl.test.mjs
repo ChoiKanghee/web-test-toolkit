@@ -120,6 +120,7 @@ describe('crawl as admin and user', () => {
     assert.ok(existsSync(path.join(run.crawlDir, path.dirname(evidence), 'screenshot.png')));
     const md = readFileSync(path.join(run.crawlDir, 'site-map.md'), 'utf8');
     assert.ok(md.includes('## Access matrix'));
+    assert.ok(md.includes('_First crawl of this site: nothing to compare yet._'));
   });
 
   test('opens routes found only in the JS bundle, fills params, skips unsafe ones', () => {
@@ -238,6 +239,26 @@ describe('crawl failures and limits', () => {
     assert.equal(existsSync(stale), false);
     const evidence = run.siteMap().templates.find((row) => row.template === '/orders').evidence;
     assert.ok(existsSync(path.join(run.crawlDir, evidence)));
+  });
+
+  test('a crawl compares itself with the previous site-map.json it replaces', async (t) => {
+    const fixture = await startFixture();
+    t.after(() => fixture.close());
+    const cwd = mkdtempSync(path.join(tmpdir(), 'webtest-crawl-'));
+    const { crawlDir } = paths(fixture, cwd);
+    mkdirSync(crawlDir, { recursive: true });
+    writeFileSync(path.join(crawlDir, 'site-map.json'), JSON.stringify({
+      roles: ['admin'], templates: [{ template: '/retired', kind: 'page' }], access: {}, health: [], limitWarnings: [], finishedAt: 'T0',
+    }));
+
+    const run = await runCrawl(fixture, ['--max-depth', '1'], { roles: ['admin'], cwd });
+
+    assert.equal(run.code, 0, run.stderr);
+    const { changes } = run.siteMap();
+    assert.equal(changes.previousCrawl, 'T0');
+    assert.deepEqual(changes.removed, [{ template: '/retired', kind: 'page' }]);
+    assert.ok(changes.added.some((row) => row.template === '/orders'));
+    assert.match(readFileSync(path.join(crawlDir, 'site-map.md'), 'utf8'), /### Templates gone\n\n- \/retired/);
   });
 
   test('--no-bundle-routes turns route discovery off', async (t) => {

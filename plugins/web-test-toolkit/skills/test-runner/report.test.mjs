@@ -305,3 +305,46 @@ test('with several browser projects a case is skipped only when every browser sk
   assert.match(md, /\| TC-001 \| REQ-001 \| P0 \| PW \| ✅ pass \| 2\.0s \|/);
   assert.match(md, /\| TC-002 \| REQ-002 \| P2 \| PW \| ⏭️ chưa kiểm chứng \|/);
 });
+
+test('anomalies on passed tests are listed for the tester and never change the decision', async () => {
+  const earlierRun = (runId) => ({
+    runId, startedAt: '2026-09-20T00:00:00.000Z', decision: 'PASS',
+    cases: [{ tc: 'TC-004', prio: 'P3', tool: 'PW', status: 'passed', durationMs: 1000 }],
+  });
+  const { cwd, dir } = bundle({ snapshots: ['2026-09-20T00-00-00Z', '2026-09-21T00-00-00Z', '2026-09-22T00-00-00Z'].map(earlierRun) });
+  const annotated = (title, status, descriptions, duration = 10) => ({
+    title, ok: status !== 'failed', line: 1,
+    tests: [{ results: [{ status, duration, annotations: descriptions.map((description) => ({ type: 'anomaly', description })) }] }],
+  });
+  writeFileSync(path.join(dir, 'results.json'), JSON.stringify({
+    stats: { startTime: RUN_START.toISOString() },
+    suites: [{ file: 'a.spec.mjs', specs: [
+      annotated('TC-001 [P0] login', 'passed', [
+        'console: boom | pipe\nsecond line',
+        'HTTP 503 GET https://app.test/api/x?token=abc&page=2',
+        'console: c', 'console: d',
+      ]),
+      annotated('TC-002 [P2] headers', 'failed', ['console: only on a failure']),
+      annotated('TC-004 [P3] new', 'passed', [], 9000),
+    ] }],
+  }));
+  const { code, stdout } = await runReport(cwd);
+  assert.equal(code, 0);
+  const md = gateMd(dir);
+  assert.match(md, /^# Quality gate — CONCERNS /); // TC-002 failed; the anomalies add nothing to it
+  const section = md.split('## Dấu hiệu lạ (chưa phải bug)')[1].split('\n## ')[0];
+  assert.ok(section.includes('| TC-001 [P0] | Lỗi trên trang khi test vẫn pass | console: boom \\| pipe second line<br>HTTP 503 GET https://app.test/api/x?token=***&page=2<br>console: c<br>+1 lỗi khác |'));
+  assert.ok(section.includes('| TC-004 [P3] | Chạy chậm bất thường | 9.0s | 1.0s (trung vị 3 lần pass trước) |'));
+  assert.ok(!section.includes('only on a failure'), 'a failed test goes to the self-healer, not here');
+  assert.match(md, /Xem 2 dấu hiệu lạ ở TC đã pass \(TC-001, TC-004\)/);
+  assert.match(md, /anomalies: 2/);
+  assert.match(stdout, /🔎 TC-004 \[P3\] Chạy chậm bất thường: 9\.0s/);
+  const snapshot = JSON.parse(readFileSync(path.join(dir, 'runs', `${RUN_ID}.json`), 'utf8'));
+  assert.equal(snapshot.cases.find((c) => c.tc === 'TC-004').durationMs, 9000);
+});
+
+test('without anomalies the section says so', async () => {
+  const { cwd, dir } = bundle();
+  await runReport(cwd);
+  assert.match(gateMd(dir), /## Dấu hiệu lạ \(chưa phải bug\)\n\n_Không có dấu hiệu lạ ở các TC đã pass\._/);
+});

@@ -1,8 +1,9 @@
 // history.mjs — one snapshot per test run under artifacts/<host>/runs/<runId>.json, and the
 // comparisons the quality gate draws from them.
 //
-// Snapshot: { runId, startedAt, decision, cases: [{ tc, prio, tool, status }] } where status is
-// 'passed' | 'failed' | 'skipped'. runId sorts in time order, so file order is run order.
+// Snapshot: { runId, startedAt, decision, cases: [{ tc, prio, tool, status, durationMs }] } where
+// status is 'passed' | 'failed' | 'skipped' and durationMs sums the TC's rows (absent in older snapshots).
+// runId sorts in time order, so file order is run order.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,16 +14,17 @@ const byTcNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 /** A sortable, file-safe id for a run that started at `date`. */
 export const runIdOf = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z').replaceAll(':', '-');
 
-/** One case per TC id; a TC reported more than once keeps its worst result. */
+/** One case per TC id; a TC reported more than once keeps its worst result and the sum of its durations. */
 export function snapshotCases(rows) {
   const cases = new Map();
   for (const row of rows) {
     if (!/^TC-\d+$/.test(row.tc)) continue;
     const status = row.skipped ? 'skipped' : row.ok ? 'passed' : 'failed';
     const known = cases.get(row.tc);
+    const durationMs = (known?.durationMs ?? 0) + (row.duration ?? 0);
     if (!known || RANK[status] > RANK[known.status]) {
-      cases.set(row.tc, { tc: row.tc, prio: row.prio, tool: row.tool, status });
-    }
+      cases.set(row.tc, { tc: row.tc, prio: row.prio, tool: row.tool, status, durationMs });
+    } else known.durationMs = durationMs;
   }
   return [...cases.values()].sort((a, b) => byTcNumber(a.tc, b.tc));
 }
@@ -83,5 +85,31 @@ export function historyStrip(snapshots, n = 5) {
     const present = statuses.filter(Boolean);
     const changes = present.slice(1).filter((status, i) => status !== present[i]).length;
     return changes ? [{ tc, statuses, changes, unstable: changes >= 2 }] : [];
+  });
+}
+
+const MIN_RUNS = 3; // fewer earlier passes than this is no "normal" to compare with
+const FACTOR = 3;
+const MIN_GAP_MS = 2000; // 0.2s → 0.9s is noise, not a signal
+
+/**
+ * Passed Playwright cases whose duration is far from their own normal: the median of their last
+ * 10 passed runs before this one. Much slower may be a slow page or API; much faster may be a step
+ * that no longer happens. A signal for the tester, never a verdict: it does not change the gate.
+ */
+export function durationAnomalies(snapshots, current) {
+  const earlier = snapshots.filter((s) => s.runId < current.runId);
+  return current.cases.flatMap((c) => {
+    if (c.status !== 'passed' || c.tool !== 'PW' || typeof c.durationMs !== 'number') return [];
+    const past = earlier
+      .map((s) => s.cases.find((p) => p.tc === c.tc && p.status === 'passed' && typeof p.durationMs === 'number'))
+      .filter(Boolean).slice(-10).map((p) => p.durationMs).sort((a, b) => a - b);
+    if (past.length < MIN_RUNS) return [];
+    const mid = past.length >> 1;
+    const medianMs = past.length % 2 ? past[mid] : (past[mid - 1] + past[mid]) / 2;
+    const d = c.durationMs;
+    const kind = d >= medianMs * FACTOR && d - medianMs >= MIN_GAP_MS ? 'slower'
+      : d * FACTOR <= medianMs && medianMs - d >= MIN_GAP_MS ? 'faster' : null;
+    return kind ? [{ tc: c.tc, prio: c.prio, kind, durationMs: d, medianMs, runs: past.length }] : [];
   });
 }

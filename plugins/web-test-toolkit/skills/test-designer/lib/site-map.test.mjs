@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apiDenial, buildSiteMap, classifyAccess, renderSiteMap, sameSite, skeletonMismatch } from './site-map.mjs';
+import {
+  apiDenial, buildSiteMap, classifyAccess, compareSiteMaps, renderSiteMap, sameSite, skeletonMismatch,
+} from './site-map.mjs';
 import { TemplateIndex } from './url-template.mjs';
 
 const ORIGIN = 'https://app.test';
@@ -179,4 +181,57 @@ test('sameSite: the site\'s own subdomains count (the crawl guards them), other 
   assert.equal(sameSite('https://cdn.other.net/a.png', origin), false);
   assert.equal(sameSite('data:image/png;base64,AAAA', origin), false);
   assert.equal(sameSite('http://127.0.0.1:3000/x', 'http://127.0.0.1:3000'), true);
+});
+
+test('compareSiteMaps: access opened first, new health, file flips, added and gone templates', () => {
+  const before = siteMap([
+    pageVisit('admin', '/admin'), pageVisit('user', '/admin', { status: 403 }),
+    pageVisit('admin', '/orders'), pageVisit('user', '/orders'),
+    pageVisit('admin', '/old'), pageVisit('user', '/old'),
+    pageVisit('admin', '/settings'), pageVisit('user', '/settings'),
+    fileVisit('admin', '/r.pdf'), fileVisit('user', '/r.pdf'),
+    pageVisit('admin', '/x', { errors: [{ type: 'console', text: 'known' }] }), pageVisit('user', '/x'),
+  ]);
+  const now = siteMap([
+    pageVisit('admin', '/admin'), pageVisit('user', '/admin'), // 403 → allowed: opened
+    pageVisit('admin', '/orders'), pageVisit('user', '/orders'),
+    pageVisit('admin', '/new'), pageVisit('user', '/new'),
+    pageVisit('admin', '/settings'), pageVisit('user', '/settings', { status: 403 }), // closed
+    fileVisit('admin', '/r.pdf', { status: 404 }), fileVisit('user', '/r.pdf', { status: 404 }),
+    pageVisit('admin', '/x', { errors: [{ type: 'console', text: 'known' }, { type: 'console', text: 'fresh' }] }), pageVisit('user', '/x'),
+  ], { finishedAt: 'T9' });
+  const changes = compareSiteMaps(before, now);
+  assert.deepEqual(changes.access, [
+    { template: '/admin', role: 'user', before: 'denied', after: 'allowed', opened: true },
+    { template: '/r.pdf', role: 'admin', before: 'allowed', after: 'http 404', opened: false },
+    { template: '/r.pdf', role: 'user', before: 'allowed', after: 'http 404', opened: false },
+    { template: '/settings', role: 'user', before: 'allowed', after: 'denied', opened: false },
+  ]);
+  assert.deepEqual(changes.added, [{ template: '/new', kind: 'page' }]);
+  assert.deepEqual(changes.removed, [{ template: '/old', kind: 'page' }]);
+  assert.deepEqual(changes.newHealth, [{ template: '/x', type: 'console', text: 'fresh' }]);
+  assert.deepEqual(changes.fileStatus, [{ template: '/r.pdf', before: 200, after: 404 }]);
+  assert.equal(changes.previousCrawl, 'T1');
+  assert.equal(changes.partial, false);
+
+  const md = renderSiteMap({ ...now, changes });
+  const section = md.split('## Changes since the last crawl')[1].split('\n## ')[0];
+  assert.ok(md.indexOf('## Changes since the last crawl') < md.indexOf('## Templates'), 'changes come right after the summary');
+  assert.match(section, /\| \/admin \| user \| denied \| allowed \| \*\*opened\*\* \|/);
+  assert.match(section, /### Templates gone\n\n- \/old/);
+  assert.match(section, /### New templates\n\n- \/new/);
+});
+
+test('compareSiteMaps: other roles, limits, and the first or an unreadable crawl', () => {
+  const before = siteMap([pageVisit('admin', '/a'), pageVisit('guest', '/a', { status: 403 })], { roles: ['admin', 'guest'] });
+  const now = siteMap([pageVisit('admin', '/a'), pageVisit('user', '/a')], { limitWarnings: ['time limit'] });
+  const changes = compareSiteMaps(before, now);
+  assert.deepEqual(changes.access, [], 'a role in one crawl only is not compared');
+  assert.deepEqual(changes.rolesNotCompared, ['guest', 'user']);
+  assert.equal(changes.partial, true);
+  assert.match(renderSiteMap({ ...now, changes }), /a template "gone" may only be unvisited/);
+  assert.match(renderSiteMap({ ...now, changes: null }), /_First crawl of this site: nothing to compare yet\._/);
+  assert.match(renderSiteMap({ ...now, changes: { unreadable: 'Unexpected token' } }), /could not be read \(Unexpected token\)/);
+  assert.equal(renderSiteMap(now).includes('## Changes since'), false, 'a map built without a comparison has no section');
+  assert.match(renderSiteMap({ ...now, changes: compareSiteMaps(now, now) }), /_No change\._/);
 });
