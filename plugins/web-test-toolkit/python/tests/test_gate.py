@@ -136,6 +136,17 @@ def test_plan_state_needs_a_matching_record(tmp_path):
     assert G.plan_state(plan_path, raw_plan)[0] == "unverified"
 
 
+def test_a_proposal_added_after_approval_makes_the_plan_stale(tmp_path):
+    plan_path = tmp_path / "Shop" / "test-plan.yaml"
+    raw_plan = _approved_plan(tmp_path)
+    G.write_plan_record(plan_path, raw_plan)
+    assert G.plan_state(plan_path, raw_plan)[0] == "approved"
+    raw_plan["test_cases"][0]["proposals"] = [{"field": "priority", "value": "high", "reason": "r",
+                                               "source": "inference", "status": "proposed"}]
+    state, message = G.plan_state(plan_path, raw_plan)
+    assert state == "stale" and "chưa quyết định" in message
+
+
 def _approved_plan(tmp_path):
     from wtt.workbook import read_workbook
     raw = read_workbook(build_workbook(tmp_path / "w.xlsx"))
@@ -233,3 +244,20 @@ def test_tester_name_refuses_a_blank_by_and_survives_a_malformed_tester_file(tmp
         assert G.tester_name(plan_path, None, read=lambda _prompt: "Lê C") == "Lê C", content
     tester_file.write_text('{"name": " NCM "}', encoding="utf-8")
     assert G.tester_name(plan_path, None, read=never) == "NCM"
+
+
+def test_a_decision_does_not_follow_its_case_id_onto_other_content(tmp_path):
+    """Accepted on 'Upload too large'; the tester then renumbers another case into that id (or rewrites the
+    cell): the accepted edit must not be written over content nobody decided on."""
+    edit = lambda: {"field": "expected", "value": ["Toast 'File quá 5MB' is shown."], "reason": "r",
+                    "source": "site", "status": "proposed"}
+    plan = lambda expected: {"test_cases": [{"id": "Shop_TC002", "expected": expected, "proposals": [edit()]}]}
+    plan_path = tmp_path / "test-plan.yaml"
+    decided = plan(["Error shown."])
+    decided["test_cases"][0]["proposals"][0].update(status="accepted", decided={"by": "T", "at": "now"})
+    G.record_decisions(plan_path, decided, ["Shop_TC002#1"])
+    same, renumbered = plan(["Error shown."]), plan(["Detail matches design."])
+    for fresh in (same, renumbered):
+        G.apply_decisions(fresh, G.load_decisions(plan_path))
+    assert same["test_cases"][0]["proposals"][0]["status"] == "accepted"
+    assert renumbered["test_cases"][0]["proposals"][0]["status"] == "proposed"

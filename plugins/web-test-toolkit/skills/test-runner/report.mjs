@@ -33,7 +33,7 @@
 
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { hostOf, sanitizeHost } from '../test-designer/lib/bundle.mjs';
+import { hostOf } from '../test-designer/lib/bundle.mjs';
 import { PENDING_LINE, requireGatesOrExit } from '../web-test/lib/approval.mjs';
 import { parseRequirements, planRequirements } from '../web-test/lib/requirements.mjs';
 import {
@@ -42,8 +42,7 @@ import {
 import { REQ_RESULT, reqCoverage, reqGroup, reqSummary } from './lib/req-coverage.mjs';
 
 // argv[2] is a URL, like every other script takes, or a bare host; without it, BASE_URL.
-const arg = process.argv[2];
-const host = arg && !arg.includes('://') ? sanitizeHost(arg) : hostOf(arg || process.env.BASE_URL);
+const host = hostOf(process.argv[2] || process.env.BASE_URL);
 if (!host) {
   console.error('Thiếu host. Đặt BASE_URL=<url> (hoặc truyền URL làm tham số đầu) để biết đọc artifacts/<host>/ nào.');
   process.exit(1);
@@ -84,8 +83,9 @@ if (existsSync(pwPath)) {
     for (const s of suite.specs || []) {
       // One test per browser project; spec.ok is false when any of them failed.
       const results = (s.tests || []).map((t) => t.results?.at(-1)).filter(Boolean);
-      // test.skip()/test.fixme() leaves spec.ok === true — an unrun case is not a pass.
-      const skipped = results.length > 0 && results.every((r) => r.status === 'skipped');
+      // test.skip()/test.fixme(), and a test that never started (Ctrl-C, maxFailures, global
+      // timeout: no result at all), leave spec.ok === true — an unrun case is not a pass.
+      const skipped = (s.tests || []).every((t) => (t.results?.at(-1)?.status ?? 'skipped') === 'skipped');
       rows.push({
         tool: 'PW',
         title: s.title,
@@ -112,6 +112,10 @@ if (existsSync(mcpPath)) {
   const stale = runStart !== null && mcpWritten < runStart;
   for (const r of Array.isArray(mcp) ? mcp : []) {
     const title = r.title || '';
+    // Hand-written fields: "p0" / "tc-5" are accepted, anything else falls back to the title,
+    // so a case never drops out of its priority bucket or out of the run snapshot.
+    const prio = String(r.prio ?? '').trim().toUpperCase();
+    const tc = String(r.tc ?? '').trim().toUpperCase();
     const skipped = stale || r.status === 'skipped' || r.status === 'skip';
     if (stale) staleMcp += 1;
     rows.push({
@@ -124,8 +128,8 @@ if (existsSync(mcpPath)) {
         : r.note || '',
       duration: r.durationMs ?? 0,
       loc: 'chrome-devtools-mcp',
-      prio: r.prio || prioOf(title),
-      tc: r.tc || tcOf(title),
+      prio: /^P[0-3]$/.test(prio) ? prio : prioOf(title),
+      tc: /^TC-\d+$/.test(tc) ? tc : tcOf(title),
     });
   }
 }
@@ -143,7 +147,8 @@ const skipN = (arr) => arr.filter((r) => r.skipped).length;
 // for nothing. `null` = nothing was actually executed at that priority.
 const rate = (arr) => {
   const executed = arr.length - skipN(arr);
-  return executed ? Math.round((passN(arr) / executed) * 100) : null;
+  // Rounded down, in integers: 18/19 = 94.7% must read 94% and stay under the 95% threshold.
+  return executed ? Math.floor((passN(arr) * 100) / executed) : null;
 };
 const fmtRate = (arr) => (rate(arr) === null ? '—' : `${rate(arr)}%`);
 
@@ -166,7 +171,9 @@ if (failN(P0)) {
   rationale = `Mọi P0 pass, nhưng tỉ lệ pass P1 là ${rate(P1)}%, dưới ngưỡng 95%. Chỉ phát hành khi có giám sát chặt và kế hoạch khắc phục.`;
 } else if (failed > 0) {
   decision = 'CONCERNS'; icon = '⚠️';
-  rationale = `Đạt ngưỡng P0/P1, nhưng ${failed} test P2/P3 fail. Chỉ để theo dõi, không chặn.`;
+  const failing = [[P1, 'P1'], [P2, 'P2'], [P3, 'P3']].filter(([arr]) => failN(arr))
+    .map(([arr, prio]) => `${failN(arr)} test ${prio}`).join(', ');
+  rationale = `Đạt ngưỡng P0/P1 (P1 ≥ 95%), nhưng còn fail: ${failing}. Chỉ để theo dõi, không chặn.`;
 } else if (skipped > 0) {
   decision = 'CONCERNS'; icon = '⚠️';
   rationale = `Mọi test đã chạy đều pass, nhưng ${skipped} case (không phải P0) chưa kiểm chứng được. Độ phủ chưa đủ — kiểm chứng lại bằng cách khác trước khi coi lần chạy là sạch.`;

@@ -415,3 +415,19 @@ def test_writing_an_xlsm_keeps_its_macros(tmp_path):
     out = tmp_path / "out.xlsm"
     write_automation_marks(source, out, "001-SHP_Shop", {})
     assert "xl/vbaProject.bin" in _members(out)
+
+
+def test_in_place_save_reports_losses_and_never_replaces_an_earlier_backup(tmp_path):
+    from wtt.workbook import _save
+    source = build_workbook(tmp_path / "w.xlsx")
+    shaped = tmp_path / "shaped.xlsx"
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(shaped, "w") as dst:
+        for item in src.infolist():
+            dst.writestr(item, src.read(item.filename))
+        dst.writestr("xl/threadedComments/threadedComment1.xml", "<ThreadedComments/>")
+    first = _save(load_workbook(shaped), shaped, shaped)
+    assert first["lost_on_save"] == ["threaded comment (Excel giữ lại dạng note)"], "named before the source is replaced"
+    assert first["backup"] == str(tmp_path / "shaped.bak.xlsx")
+    second = _save(load_workbook(shaped), shaped, shaped)
+    assert second["backup"] == str(tmp_path / "shaped.bak2.xlsx")
+    assert lost_on_save(tmp_path / "shaped.bak.xlsx") != [], "the first backup still holds the original"

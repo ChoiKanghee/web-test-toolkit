@@ -341,6 +341,18 @@ def test_carry_over_keeps_written_work_until_the_written_workbook_is_imported(tm
         "Shop_TC006 (case mới): đã ghi vào x nhưng plan chưa import lại từ file đó (import x)."]
 
 
+def test_carry_over_lets_go_of_written_work_once_its_file_is_imported_whatever_the_cell_holds(tmp_path):
+    old = build(tmp_path / "w.xlsx")
+    by_id(old)["Shop_TC002"]["proposals"] = [edit(status="accepted", written={"file": "w2.xlsx", "at": "t"})]
+    old["proposed_cases"] = [new_case(status="accepted", written={"file": "w2.xlsx", "at": "t"})]
+    new = build(tmp_path / "w2.xlsx")  # the written file, but the tester changed that cell and dropped the row
+    P.merge_review(new, old)
+    R.carry_over(new, old)
+    assert "proposals" not in by_id(new)["Shop_TC002"]
+    assert "proposed_cases" not in new
+    assert not [item for item in P.approval_blockers(new) if "chưa import lại" in item]
+
+
 # ---------- CLI ----------
 
 def run_cli(*args, cwd):
@@ -439,3 +451,18 @@ def test_cli_decide_errors(tmp_path):
     refused = run_cli_tty("decide", str(plan_path), "all", "--accept", "--by", "NCM", cwd=work)
     assert refused.returncode == 1 and "Không còn đề xuất" in refused.output
     assert run_cli("decide", str(plan_path), "Shop_TC001#1", "--by", "NCM", cwd=work).returncode == 2
+
+
+def test_a_new_case_never_overwrites_a_footer_row_under_the_table(tmp_path):
+    source = build_workbook(tmp_path / "w.xlsx")
+    workbook = load_workbook(source)
+    sheet = workbook[SHEET]
+    last = max(row for row in range(9, sheet.max_row + 1) if sheet[f"A{row}"].value)
+    sheet[f"C{last + 1}"], sheet[f"E{last + 1}"] = "合計 (Total)", f"=COUNTA(A9:A{last})"
+    workbook.save(source)
+    out = tmp_path / "out.xlsx"
+    result = write_case_changes(source, out, SHEET, [], [{"id": "Shop_TC006", "title": "Back", "steps": ["Click Back."]}], {})
+    assert result["added"] == [["Shop_TC006", last + 2]]
+    sheet = load_workbook(out)[SHEET]
+    assert (sheet[f"C{last + 1}"].value, sheet[f"E{last + 1}"].value) == ("合計 (Total)", f"=COUNTA(A9:A{last})")
+    assert sheet[f"A{last + 2}"].value == "Shop_TC006"

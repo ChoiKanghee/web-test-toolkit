@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isFileUrl, isUnsafe, normalizeUrl, TemplateIndex } from './url-template.mjs';
+import { isFileUrl, isLoginPath, isUnsafe, normalizeUrl, redactUrl, TemplateIndex } from './url-template.mjs';
 
 const BASE = 'https://app.test/orders/';
 
@@ -70,8 +70,25 @@ test('isUnsafe blocks actions carried in the query string (Review Focus)', () =>
   assert.equal(isUnsafe('https://app.test/items?sort=created'), false);
 });
 
+test('isUnsafe catches logout inside longer words, encoded, and carried in a query value', () => {
+  for (const tail of [
+    '/j_spring_security_logout', '/doLogout.action', '/logoutall', '/log%6Fut', '/api%2Flogout',
+    '/switch-locale?return_to=/logout', '/account/Sign-Out',
+  ]) {
+    assert.equal(isUnsafe(`https://app.test${tail}`), true, tail);
+  }
+  assert.equal(isUnsafe('https://app.test/catalog/outdoor'), false);
+  assert.equal(isUnsafe('https://app.test/blog/100%'), false); // a stray % does not throw
+});
+
+test('--allow reopens only the part it matches', () => {
+  const filters = { allow: [/^archive$/i] };
+  assert.equal(isUnsafe('https://app.test/posts/archive', filters), false);
+  assert.equal(isUnsafe('https://app.test/posts/archive/7/delete', filters), true);
+});
+
 test('--exclude adds blocks; --allow reopens defaults but never overrides --exclude', () => {
-  const filters = { exclude: [/\/billing/], allow: [/\/remove-bg-tool/, /\/billing/] };
+  const filters = { exclude: [/\/billing/], allow: [/^remove-bg-tool$/, /billing/] };
   assert.equal(isUnsafe('https://app.test/billing/plans', filters), true);
   assert.equal(isUnsafe('https://app.test/remove-bg-tool', filters), false);
   assert.equal(isUnsafe('https://app.test/logout', filters), true);
@@ -139,4 +156,33 @@ test('top-level sections never collapse, however many there are (Review Focus)',
   const index = new TemplateIndex({ slugThreshold: 3 });
   for (const section of ['about', 'pricing', 'careers', 'blog', 'docs']) index.add(at(`/${section}`));
   assert.equal(index.templateOf(at('/pricing')), '/pricing');
+});
+
+test('redactUrl hides secret parameter values and leaves other URLs alone', () => {
+  assert.equal(
+    redactUrl('https://bucket.s3.test/a.pdf?X-Amz-Signature=abc&X-Amz-Credential=k1&page=2'),
+    'https://bucket.s3.test/a.pdf?X-Amz-Signature=***&X-Amz-Credential=***&page=2',
+  );
+  assert.equal(redactUrl('https://app.test/callback?code=xyz&state=1'), 'https://app.test/callback?code=***&state=1');
+  assert.equal(redactUrl('https://app.test/#access_token=t0k&expires_in=60'), 'https://app.test/#access_token=***&expires_in=60');
+  assert.equal(redactUrl('https://app.test/api?apiKey=s3cret'), 'https://app.test/api?apiKey=***');
+  for (const url of ['https://app.test/search?keyword=a%20b', 'https://app.test/#/orders', 'not a url']) {
+    assert.equal(redactUrl(url), url, url);
+  }
+});
+
+test('a hash-routed SPA keeps one template per route; an anchor is still dropped', () => {
+  assert.equal(normalizeUrl('#/admin/users', 'https://app.test/'), 'https://app.test/#/admin/users');
+  assert.equal(normalizeUrl('/#!/orders', 'https://app.test/'), 'https://app.test/#!/orders');
+  assert.equal(normalizeUrl('/faq#top', 'https://app.test/'), 'https://app.test/faq');
+  const index = new TemplateIndex();
+  for (const url of ['https://app.test/#/orders/41', 'https://app.test/#/orders/42?tab=2', 'https://app.test/#/admin']) index.add(url);
+  assert.deepEqual([...index.groups().keys()], ['/#/orders/:id', '/#/admin']);
+});
+
+test('isLoginPath ignores a trailing slash and a query in --login-path, as login.mjs does', () => {
+  assert.equal(isLoginPath('/accounts/login/', '/accounts/login'), true);
+  assert.equal(isLoginPath('/accounts/login', '/accounts/login/?next=/'), true);
+  assert.equal(isLoginPath('/accounts/login-help', '/accounts/login'), false);
+  assert.equal(isLoginPath('/', '/'), true);
 });

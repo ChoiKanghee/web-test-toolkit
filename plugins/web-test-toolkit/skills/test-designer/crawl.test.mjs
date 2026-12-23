@@ -63,6 +63,12 @@ describe('crawl as admin and user', () => {
     for (const trap of TRAPS) assert.equal(fixture.called(trap), false, trap);
   });
 
+  test('never lets a page send a POST by itself, nor a logout to another host', () => {
+    // (the POST /login requests are the tester signing in before the crawl)
+    assert.equal(fixture.requests.some((r) => r.path === '/api/mark-read'), false);
+    assert.equal(fixture.requests.some((r) => r.path === '/logout'), false);
+  });
+
   test('never receives a whole file', async () => {
     for (const file of ['/docs/manual.pdf', '/legacy/report.pdf', '/files/get', '/invoices/1.pdf']) {
       const ended = await fixture.streamEnded(file);
@@ -186,6 +192,27 @@ describe('crawl failures and limits', () => {
     assert.deepEqual(map.limitWarnings, []);
     assert.equal(map.access['/admin'].user, 'login-redirect');
     assert.ok(!map.templates.some((row) => row.template === '/login'), 'the login page is never crawled');
+  });
+
+  test('a start page that redirects (/ -> /home) is a live session, not an expired one', async (t) => {
+    const fixture = await startFixture({ denyByRedirect: true, homeRedirect: true });
+    t.after(() => fixture.close());
+
+    const run = await runCrawl(fixture);
+    assert.equal(run.code, 0, run.stderr);
+    const map = run.siteMap();
+
+    assert.deepEqual(map.limitWarnings, []);
+    assert.equal(map.access['/admin'].user, 'login-redirect');
+  });
+
+  test('--max-depth 0 crawls the start page only and ends at once', async (t) => {
+    const fixture = await startFixture();
+    t.after(() => fixture.close());
+
+    const run = await runCrawl(fixture, ['--max-depth', '0', '--max-minutes', '0.5'], { roles: ['admin'] });
+    assert.equal(run.code, 0, run.stderr);
+    assert.deepEqual(run.siteMap().limitWarnings, [], 'no time limit hit: the worker did not spin');
   });
 
   test('each crawl starts from an empty pages folder', async (t) => {

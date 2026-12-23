@@ -51,7 +51,15 @@ for (const step of steps) {
     if (step.waitFor) await page.waitForSelector(step.waitFor, { timeout: 10000 });
     if (step.goto) await page.goto(step.goto, { waitUntil: 'networkidle' });
   } catch (e) {
-    consoleMsgs.push({ type: 'step-error', text: `${JSON.stringify(step)} -> ${e}` });
+    // The typed value never reaches the evidence: a step may fill a password field, and
+    // Playwright's call log repeats it (fill("...")).
+    const secret = step.value ? String(step.value) : null;
+    const shown = secret ? { ...step, value: '***' } : step;
+    // ...raw, or escaped when it holds a quote or a backslash.
+    const error = secret
+      ? String(e).replaceAll(secret, '***').replaceAll(JSON.stringify(secret).slice(1, -1), '***')
+      : String(e);
+    consoleMsgs.push({ type: 'step-error', text: `${JSON.stringify(shown)} -> ${error}` });
   }
 }
 

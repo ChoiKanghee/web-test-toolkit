@@ -208,7 +208,7 @@ function renderWarnings({ skeletonMismatch: mismatched, unsafeSkipped, externalO
     ...mismatched.map((t) => `- Template \`${t}\` has samples with different page structure; it may group unrelated pages.`),
     ...(unsafeSkipped.count
       ? [
-        `- Skipped ${unsafeSkipped.count} URL(s) that look state-changing (rerun with --allow <regex> to include one):`,
+        `- Skipped ${unsafeSkipped.count} URL(s) that look state-changing (rerun with --allow <regex> matching the word, e.g. --allow "^export$", to include one):`,
         ...unsafeSkipped.examples.map((url) => `  - ${url}`),
       ]
       : []),

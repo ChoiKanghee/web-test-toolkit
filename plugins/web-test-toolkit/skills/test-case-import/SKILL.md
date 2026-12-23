@@ -258,8 +258,8 @@ python "${CLAUDE_PLUGIN_ROOT}/python/wtt_import.py" write-automation artifacts/<
   and touches no other cell (formulas, results, formatting stay). If the column has no drop-down yet, one is
   added with the two values.
 - Writes to `<workbook>_automation.xlsx` next to the input by default; `--out <path>` picks another file and
-  `--in-place` overwrites the input, after keeping the original as `<workbook>.bak.xlsx` (`backup` in the
-  output). Use `--in-place` only when the tester asks for it.
+  `--in-place` overwrites the input, after keeping the original as `<workbook>.bak.xlsx` — or `.bak2.xlsx`,
+  `.bak3.xlsx`... when an earlier backup exists, which is never replaced (`backup` in the output). Use `--in-place` only when the tester asks for it.
 - Both write commands save through a temp file, so a failed save never leaves a broken workbook. Their output
   `lost_on_save` lists what the saved copy no longer has (threaded comments, shapes, x14 drop-downs or
   conditional formatting): when it is not empty, tell the tester before they replace the team's file with it.

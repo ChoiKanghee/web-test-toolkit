@@ -17,7 +17,7 @@ const AFTER = new Date('2026-09-27T09:30:00Z');
 
 const spec = (title, status) => ({
   title, ok: status !== 'failed', line: 1,
-  tests: [{ results: [{ status, duration: 10 }] }],
+  tests: [{ results: status ? [{ status, duration: 10 }] : [] }], // null = never started
 });
 
 const REQUIREMENTS = `# Phân tích requirement — app.test
@@ -240,6 +240,7 @@ test('the gate decision and its exit code follow the priority thresholds', async
     // [why, Playwright specs, MCP status of TC-003 (P1), decision, exit code]
     ['a P0 failure blocks the release', [['TC-001 [P0] login', 'failed']], 'passed', 'FAIL', 1],
     ['a skipped P0 is unverified, not broken', [['TC-001 [P0] login', 'skipped']], 'passed', 'BLOCKED', 2],
+    ['a P0 that never started (no result) is unverified, not a pass', [['TC-001 [P0] login', null]], 'passed', 'BLOCKED', 2],
     ['P1 below 95% raises concerns', [['TC-001 [P0] login', 'passed']], 'failed', 'CONCERNS', 0],
     ['everything passes', [['TC-001 [P0] login', 'passed'], ['TC-002 [P2] headers', 'passed']], 'passed', 'PASS', 0],
   ];
@@ -256,6 +257,35 @@ test('the gate decision and its exit code follow the priority thresholds', async
     assert.equal(code, exit, why);
     assert.match(gateMd(dir), new RegExp(`^# Quality gate — ${decision} `), why);
   }
+});
+
+test('P1 at 94.7% is under the threshold and reads 94%; a P1 failure is named as P1', async () => {
+  // TC-003 (P1) passes through MCP in every bundle, so n passed + 1 failed specs = (n + 1) / (n + 2).
+  const run = async (passedP1) => {
+    const { cwd, dir } = bundle();
+    const p1 = Array.from({ length: passedP1 }, (_, i) => spec(`TC-${100 + i} [P1] case`, 'passed'));
+    writeFileSync(path.join(dir, 'results.json'), JSON.stringify({
+      stats: { startTime: RUN_START.toISOString() },
+      suites: [{ file: 'a.spec.mjs', specs: [spec('TC-001 [P0] login', 'passed'), ...p1, spec('TC-099 [P1] broken', 'failed')] }],
+    }));
+    await runReport(cwd);
+    return gateMd(dir);
+  };
+  assert.match(await run(17), /tỉ lệ pass P1 là 94%, dưới ngưỡng 95%/, '18/19 = 94.7%');
+  assert.match(await run(18), /còn fail: 1 test P1\./, '19/20 = 95% passes the threshold; the failure is a P1 one');
+});
+
+test('hand-written MCP prio/tc in lower case still count: a failed "p0" fails the gate', async () => {
+  const { cwd, dir } = bundle();
+  const mcp = path.join(dir, 'mcp-results.json');
+  writeFileSync(mcp, JSON.stringify([{ tc: 'tc-003', prio: 'p0', status: 'failed', title: 'Live' }]));
+  utimesSync(mcp, AFTER, AFTER);
+  const { code } = await runReport(cwd);
+  assert.equal(code, 1);
+  assert.match(gateMd(dir), /^# Quality gate — FAIL /);
+  const [snapshot] = readdirSync(path.join(dir, 'runs'));
+  const { cases } = JSON.parse(readFileSync(path.join(dir, 'runs', snapshot), 'utf8'));
+  assert.ok(cases.some((c) => c.tc === 'TC-003' && c.prio === 'P0'));
 });
 
 test('with several browser projects a case is skipped only when every browser skipped it', async () => {

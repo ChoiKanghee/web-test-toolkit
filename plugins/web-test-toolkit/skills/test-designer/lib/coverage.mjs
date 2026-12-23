@@ -6,6 +6,9 @@
 import { STATUS_LABEL } from '../../web-test/lib/requirements.mjs';
 
 const PARAM = "[^\\s/|;,)`'\"]+";
+// What can stand for :id — a placeholder (<id>, {id}, :id) or an id-looking value (42, 9c57, a UUID
+// or long hex) — so /orders/new does not cover /orders/:id. Other params (:slug, :name) take any word.
+const ID_PARAM = "(?:<[^>\\s/]+>|\\{[^}\\s/]+\\}|:[\\w-]+|\\d[\\w-]*|[0-9a-f]{8,}[\\w-]*)";
 const SEGMENT_END = "(?=$|[\\s|;,)`'\"?#]|\\.(?:\\s|$))";
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -15,12 +18,23 @@ function routeCore(route) {
   return route
     .toLowerCase()
     .split('/')
-    .map((segment) => (segment.startsWith(':') ? PARAM : escapeRegex(segment)))
+    .map((segment) => {
+      if (!segment.startsWith(':')) return escapeRegex(segment);
+      // ':id.pdf' keeps its extension: /invoices/<id> is not /invoices/:id.pdf.
+      const [, name, extension = ''] = /^(:[^.]+)(\..*)?$/.exec(segment);
+      const param = name === ':id' ? ID_PARAM : PARAM;
+      return `${param}${escapeRegex(extension)}`;
+    })
     .join('/');
 }
 
+// The root route is never matched as a bare ' / ' ("Đăng nhập / đăng xuất" is prose): a plan writes
+// it as `/` or as the site's own URL, which checkCoverage turns into `/` before matching.
+const ROOT = /`\/`/;
+
 /** Matches `route` written anywhere in prose: `/meetings/:id` matches `/meetings/<id>`, not `/meetings/<id>/live`. */
 export function routePattern(route) {
+  if (route === '/') return ROOT;
   return new RegExp(`(?<![\\w\\-/.:])${routeCore(route)}${SEGMENT_END}`);
 }
 
@@ -85,7 +99,9 @@ export function parsePlan(md) {
  * skipped, and `droppedInPlan` names those the plan still mentions.
  */
 export function checkCoverage({ routes, outlines, plan, origin, requirements = [] }) {
-  const stripOrigin = (text) => normalize(origin ? text.replaceAll(origin, '') : text);
+  // The site's own root URL reads as `/`; any longer URL of the site as its path.
+  const rootUrl = origin ? new RegExp(`${escapeRegex(origin)}/?(?![\\w/])`, 'gi') : null;
+  const stripOrigin = (text) => normalize(origin ? text.replace(rootUrl, '`/`').replaceAll(origin, '') : text);
   const rows = plan.rows.map((row) => ({ tc: row.tc, text: stripOrigin(row.text) }));
   const notTestedText = stripOrigin(plan.notTested);
   const verdict = (matches) => {

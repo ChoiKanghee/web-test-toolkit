@@ -137,7 +137,8 @@ export function withApprovedLine(md, by, at) {
  * Called by approve.mjs after the tester confirmed in a terminal. Refuses when an earlier gate
  * has not passed or the file is missing; G3 also refuses while failed TCs are unclassified.
  */
-export function approveGate(dir, gate, by, at = stamp()) {
+export function approveGate(dir, gate, by, when = new Date()) {
+  const at = stamp(when);
   const entry = GATES.find((g) => g.gate === gate);
   if (!entry) throw new GateError(`Không có gate ${gate} (G1–G4).`);
   if (!by || !by.trim()) throw new GateError('Cần tên tester duyệt (--by).');
@@ -156,7 +157,9 @@ export function approveGate(dir, gate, by, at = stamp()) {
   writeFileSync(full, md);
   mkdirSync(path.join(dir, RECORD_DIR), { recursive: true });
   writeFileSync(path.join(dir, RECORD_DIR, `${gate}.json`),
-    `${JSON.stringify({ gate, file: entry.file, by: name, at, sha256: contentHash(md) }, null, 2)}\n`);
+    // atUtc orders gates by real time: `at` is local wall-clock (shown to the tester), and a laptop
+    // that changed time zone, or a DST fall-back hour, would put a later approval before an earlier one.
+    `${JSON.stringify({ gate, file: entry.file, by: name, at, atUtc: when.toISOString(), sha256: contentHash(md) }, null, 2)}\n`);
   return { gate, file: entry.file, by: name, at };
 }
 
@@ -176,7 +179,9 @@ export function unclassifiedFailures(dir) {
 export function gateStatus(dir) {
   const statuses = [];
   let previous = null;
+  let previousUtc = null;
   for (const { gate, file } of GATES) {
+    const utc = readRecord(dir, gate)?.atUtc ?? null; // records written before 0.8.0 have none
     const full = path.join(dir, file);
     const status = { gate, file };
     if (!existsSync(full)) {
@@ -196,7 +201,7 @@ export function gateStatus(dir) {
           Object.assign(status, { state: 'unverified', reason: unverified });
         } else if (previous && previous.state !== 'approved') {
           Object.assign(status, { state: 'stale', reason: `${previous.gate} chưa qua` });
-        } else if (previous && approval.at < previous.at) {
+        } else if (previous && (utc && previousUtc ? utc < previousUtc : approval.at < previous.at)) {
           Object.assign(status, {
             state: 'stale',
             reason: `${file} được duyệt lúc ${approval.at}, trước khi ${previous.file} được duyệt lúc ${previous.at}`,
@@ -213,6 +218,7 @@ export function gateStatus(dir) {
     }
     statuses.push(status);
     previous = status;
+    previousUtc = utc;
   }
   return statuses;
 }

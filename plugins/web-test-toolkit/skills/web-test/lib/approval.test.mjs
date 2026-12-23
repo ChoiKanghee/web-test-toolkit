@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { writeSnapshot } from '../../test-runner/lib/history.mjs';
 import {
-  GateError, PENDING_LINE, approveGate, contentHash, rememberTester, rememberedTester, siteBundles, todoBlock, gateStatus, nextStep, parseApproval, readRecord, requireGate,
+  GateError, PENDING_LINE, RECORD_DIR, approveGate, contentHash, rememberTester, rememberedTester, siteBundles, todoBlock, gateStatus, nextStep, parseApproval, readRecord, requireGate,
   unclassifiedFailures,
 } from './approval.mjs';
 import { recordApprovedLines } from './approval.testkit.mjs';
@@ -158,7 +158,7 @@ test('an approved line without the tester record is unverified and blocks the ga
 
 test('a record that does not match the line (name or time edited afterwards) is unverified', () => {
   const dir = rawBundle({ 'requirements.md': doc('R', PENDING_LINE) });
-  approveGate(dir, 'G1', 'Nguyễn Văn A', '2026-09-28 10:00');
+  approveGate(dir, 'G1', 'Nguyễn Văn A', new Date('2026-09-28T10:00'));
   assert.equal(gateStatus(dir)[0].state, 'approved');
   writeFileSync(path.join(dir, 'requirements.md'), doc('R', approved('2026-09-28 10:00', 'Agent')));
   assert.equal(gateStatus(dir)[0].state, 'unverified');
@@ -166,18 +166,37 @@ test('a record that does not match the line (name or time edited afterwards) is 
 
 test('approveGate writes the line and the record, in gate order', () => {
   const dir = rawBundle({ 'requirements.md': doc('R', PENDING_LINE), 'test-plan.md': '# P\n\nNo approval line yet.\n' });
-  assert.throws(() => approveGate(dir, 'G2', 'B', '2026-09-28 11:00'), /G1 chưa qua/);
-  assert.deepEqual(approveGate(dir, 'G1', ' A ', '2026-09-28 10:00'),
+  assert.throws(() => approveGate(dir, 'G2', 'B', new Date('2026-09-28T11:00')), /G1 chưa qua/);
+  assert.deepEqual(approveGate(dir, 'G1', ' A ', new Date('2026-09-28T10:00')),
     { gate: 'G1', file: 'requirements.md', by: 'A', at: '2026-09-28 10:00' });
-  approveGate(dir, 'G2', 'B', '2026-09-28 11:00');
+  approveGate(dir, 'G2', 'B', new Date('2026-09-28T11:00'));
   assert.equal(readFileSync(path.join(dir, 'test-plan.md'), 'utf8'),
     '# P\n> **Duyệt:** ✅ Đã duyệt — B — 2026-09-28 11:00\n\nNo approval line yet.\n');
   const plan = readFileSync(path.join(dir, 'test-plan.md'), 'utf8');
-  assert.deepEqual(readRecord(dir, 'G2'), { gate: 'G2', file: 'test-plan.md', by: 'B', at: '2026-09-28 11:00', sha256: contentHash(plan) });
+  assert.deepEqual(readRecord(dir, 'G2'), {
+    gate: 'G2', file: 'test-plan.md', by: 'B', at: '2026-09-28 11:00',
+    atUtc: new Date('2026-09-28T11:00').toISOString(), sha256: contentHash(plan),
+  });
   assert.deepEqual(gateStatus(dir).slice(0, 2).map((s) => s.state), ['approved', 'approved']);
   assert.throws(() => approveGate(dir, 'G3', 'B'), /quality-gate\.md chưa có/);
   assert.throws(() => approveGate(dir, 'G9', 'B'), /Không có gate G9/);
   assert.throws(() => approveGate(dir, 'G1', ' '), /Cần tên tester/);
+});
+
+test('gate order follows real time, not the local clock text: a time-zone change keeps a later approval later', () => {
+  const dir = rawBundle({ 'requirements.md': doc('R', PENDING_LINE), 'test-plan.md': doc('P', PENDING_LINE) });
+  approveGate(dir, 'G1', 'A', new Date('2026-09-28T03:00:00Z'));
+  approveGate(dir, 'G2', 'A', new Date('2026-09-28T04:00:00Z'));
+  // As if G1 was stamped at 10:00 in UTC+7, and G2 an hour later on a laptop switched to UTC+0.
+  const rewrite = (gate, file, at) => {
+    const md = readFileSync(path.join(dir, file), 'utf8').replace(/— \d{4}-\d\d-\d\d \d\d:\d\d$/m, `— ${at}`);
+    writeFileSync(path.join(dir, file), md);
+    const record = readRecord(dir, gate);
+    writeFileSync(path.join(dir, RECORD_DIR, `${gate}.json`), JSON.stringify({ ...record, at, sha256: contentHash(md) }));
+  };
+  rewrite('G1', 'requirements.md', '2026-09-28 10:00');
+  rewrite('G2', 'test-plan.md', '2026-09-28 04:00');
+  assert.deepEqual(gateStatus(dir).slice(0, 2).map((s) => s.state), ['approved', 'approved']);
 });
 
 test('approve.mjs refuses without a terminal and writes nothing', async () => {
@@ -203,8 +222,8 @@ test('a content change after approval unverifies the gate; Status column and Jir
     'requirements.md': doc('R', PENDING_LINE),
     'test-plan.md': `# P\n${PENDING_LINE}\n\n${row('⬜')}\n`,
   });
-  approveGate(dir, 'G1', 'A', '2026-09-28 10:00');
-  approveGate(dir, 'G2', 'A', '2026-09-28 11:00');
+  approveGate(dir, 'G1', 'A', new Date('2026-09-28T10:00'));
+  approveGate(dir, 'G2', 'A', new Date('2026-09-28T11:00'));
   const planPath = path.join(dir, 'test-plan.md');
   const plan = readFileSync(planPath, 'utf8');
   writeFileSync(planPath, plan.replace(row('⬜'), row('✅')).replaceAll('\n', '\r\n'));

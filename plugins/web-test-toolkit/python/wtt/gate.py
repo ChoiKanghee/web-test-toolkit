@@ -5,7 +5,8 @@ in an interactive terminal and ask the tester to type a confirmation. Each write
 artifacts/<Function>/.approvals/ next to the plan:
 
   plan.json        {by, at, sha256}           the plan approval
-  decisions.json   {fingerprint: {...}}      one entry per decided proposal, keyed by its case and content
+  decisions.json   {fingerprint: {...}}      one entry per decided proposal, keyed by its case, the content it
+                                             replaces and the content it proposes
 
 The plan file also shows approvals and decisions, but the tool only counts what the records back: a plan
 approval in test-plan.yaml without a matching plan.json is "unverified", and a proposal whose content has no
@@ -118,6 +119,12 @@ def plan_state(plan_path: Path, plan: dict) -> tuple:
     if not record or any(record.get(key) != approval.get(key) for key in ("by", "at", "sha256")):
         return "unverified", ("Bản duyệt trong test-plan.yaml không có bản ghi xác nhận của tester "
                               "(.approvals/plan.json): tester tự chạy approve trong terminal.")
+    # The hash leaves proposals out (decisions change them after approval), so a proposal added since
+    # would otherwise ride on the old approval.
+    open_proposals = R.blockers(plan)
+    if open_proposals:
+        return "stale", (f"Có {len(open_proposals)} đề xuất chưa xong sau lần duyệt: {open_proposals[0]} "
+                         "Xử lý xong rồi duyệt lại.")
     return state, message
 
 
@@ -129,6 +136,9 @@ def fingerprint(kind: str, case: Optional[dict], proposal: dict) -> str:
         content["value"] = R.normalized(proposal.get("field"), proposal.get("value"))
         # The same edit proposed for two cases is two decisions: one must never decide the other.
         content["case"] = case["id"]
+        # Nor does it carry over to other content under the same id: a case renumbered in Excel, or a cell
+        # the tester rewrote since, needs a new decision before write-changes may overwrite it.
+        content["base"] = R.normalized(proposal.get("field"), R.current_value(case, proposal.get("field")))
     encoded = json.dumps({"kind": kind, **content}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 

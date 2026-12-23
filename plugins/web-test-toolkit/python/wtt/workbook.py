@@ -333,12 +333,19 @@ def lost_on_save(path: Path) -> list:
 
 def _save(workbook, path: Path, out_path: Path) -> dict:
     """Save without ever leaving a half-written file: write a temp file next to the target, then swap it in.
-    Writing over the source (--in-place) keeps the original as <name>.bak<suffix> first."""
+    Writing over the source (--in-place) keeps the original as <name>.bak<suffix> first, or .bak2, .bak3...
+    when an earlier backup exists: a second in-place write must not replace the only intact copy."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    lost = lost_on_save(path)  # before the save: in place, the source is about to be replaced
     backup = None
     if out_path.exists() and out_path.resolve() == Path(path).resolve():
-        backup = out_path.with_name(f"{out_path.stem}.bak{out_path.suffix}")
+        number = 1
+        while True:
+            backup = out_path.with_name(f"{out_path.stem}.bak{number if number > 1 else ''}{out_path.suffix}")
+            if not backup.exists():
+                break
+            number += 1
         shutil.copy2(out_path, backup)
     temp = out_path.with_name(f".{out_path.stem}.tmp{out_path.suffix}")
     try:
@@ -346,7 +353,7 @@ def _save(workbook, path: Path, out_path: Path) -> dict:
         os.replace(temp, out_path)
     finally:
         temp.unlink(missing_ok=True)
-    return {"backup": str(backup) if backup else None, "lost_on_save": lost_on_save(path)}
+    return {"backup": str(backup) if backup else None, "lost_on_save": lost}
 
 
 def write_automation_marks(path: Path, out_path: Path, sheet_name: str, marks: dict) -> dict:
@@ -454,6 +461,18 @@ def _append_note(cell, line: str) -> None:
     cell.value = f"{current}\n{line}" if current else line
 
 
+def _row_free(ws: Worksheet, row: int, last_column: int, writes: set) -> bool:
+    """A row a new case may take: empty, or holding only the formulas a template pre-fills (numbering,
+    final result) outside the columns the case writes. A footer such as 合計 / =COUNTA(...) is not free."""
+    for column in range(1, last_column + 1):
+        value = ws.cell(row=row, column=column).value
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        if column in writes or not (isinstance(value, str) and value.startswith("=")):
+            return False
+    return True
+
+
 def write_case_changes(path: Path, out_path: Path, sheet_name: str, edits: list, new_cases: list, notes: dict) -> dict:
     """Write accepted proposals into a test case sheet.
 
@@ -512,7 +531,8 @@ def write_case_changes(path: Path, out_path: Path, sheet_name: str, edits: list,
     last_column = max([last_column] + list(columns.values()) + layout.run_columns)
     next_row = (last_case_row or layout.first_data_row - 1) + 1
     for case in new_cases:
-        while clean(ws.cell(row=next_row, column=columns["id"]).value):
+        writes = {columns[field] for field, value in case.items() if field in columns and value not in (None, [], "")}
+        while not _row_free(ws, next_row, last_column, writes):
             next_row += 1
         row = next_row
         for column in range(1, last_column + 1):
