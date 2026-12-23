@@ -84,8 +84,9 @@ if (existsSync(pwPath)) {
     for (const s of suite.specs || []) {
       // One test per browser project; spec.ok is false when any of them failed.
       const results = (s.tests || []).map((t) => t.results?.at(-1)).filter(Boolean);
-      // test.skip()/test.fixme() leaves spec.ok === true — an unrun case is not a pass.
-      const skipped = results.length > 0 && results.every((r) => r.status === 'skipped');
+      // test.skip()/test.fixme(), and a test that never started (Ctrl-C, maxFailures, global
+      // timeout: no result at all), leave spec.ok === true — an unrun case is not a pass.
+      const skipped = (s.tests || []).every((t) => (t.results?.at(-1)?.status ?? 'skipped') === 'skipped');
       rows.push({
         tool: 'PW',
         title: s.title,
@@ -112,6 +113,10 @@ if (existsSync(mcpPath)) {
   const stale = runStart !== null && mcpWritten < runStart;
   for (const r of Array.isArray(mcp) ? mcp : []) {
     const title = r.title || '';
+    // Hand-written fields: "p0" / "tc-5" are accepted, anything else falls back to the title,
+    // so a case never drops out of its priority bucket or out of the run snapshot.
+    const prio = String(r.prio ?? '').trim().toUpperCase();
+    const tc = String(r.tc ?? '').trim().toUpperCase();
     const skipped = stale || r.status === 'skipped' || r.status === 'skip';
     if (stale) staleMcp += 1;
     rows.push({
@@ -124,8 +129,8 @@ if (existsSync(mcpPath)) {
         : r.note || '',
       duration: r.durationMs ?? 0,
       loc: 'chrome-devtools-mcp',
-      prio: r.prio || prioOf(title),
-      tc: r.tc || tcOf(title),
+      prio: /^P[0-3]$/.test(prio) ? prio : prioOf(title),
+      tc: /^TC-\d+$/.test(tc) ? tc : tcOf(title),
     });
   }
 }

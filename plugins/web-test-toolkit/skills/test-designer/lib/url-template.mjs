@@ -4,7 +4,7 @@
 
 const TRACKING_PARAM = /^(utm_.+|gclid|fbclid)$/i;
 const UNSAFE_WORDS = [
-  'logout', 'log-out', 'signout', 'sign-out', 'logoff', 'delete', 'remove', 'destroy',
+  'logout', 'signout', 'logoff', 'delete', 'remove', 'destroy',
   'unsubscribe', 'cancel', 'revoke', 'deactivate', 'disable', 'archive', 'reset', 'export',
   'generate', 'live', 'callback',
 ];
@@ -36,29 +36,51 @@ export function normalizeUrl(href, base) {
   return url.href;
 }
 
-// A token is unsafe when it is a listed word, or starts with one followed by '-', '_' or an
-// uppercase letter (delete-account, remove_member, logoutAll). '_' counts as '-'
-// (sign_out), and a ';jsessionid=...' path parameter is ignored.
-function looksUnsafe(token) {
-  const [raw] = splitExtension(token.split(';')[0]);
-  const stem = raw.toLowerCase().replaceAll('_', '-');
-  return UNSAFE_WORDS.some(
-    (word) => stem === word
-      || stem.startsWith(`${word}-`)
-      || (stem.startsWith(word) && /[A-Z]/.test(raw.charAt(word.length))),
-  );
+// shortcut: an action word (delete, export...) must be a whole word, so /deleteaccount passes;
+// only the logout family is caught inside a longer word (/j_spring_security_logout, /logoutall).
+// Add a word to UNSAFE_WORDS when a site hides an action in a compound.
+const LOGOUT_WORDS = ['logout', 'signout', 'logoff'];
+
+/** Words of one URL part: ';jsessionid=...' and a file extension dropped, split on
+ *  separators and camelCase (remove_member -> remove, member; logoutAll -> logout, all). */
+function wordsOf(part) {
+  const [raw] = splitExtension(part.split(';')[0]);
+  return raw.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 }
+
+// A part is unsafe when one of its words is a listed word (two words joined count too:
+// log-out, sign_out), or a word contains a logout word.
+function looksUnsafe(part) {
+  const words = wordsOf(part);
+  return words.some((word, i) => UNSAFE_WORDS.includes(word)
+    || UNSAFE_WORDS.includes(word + (words[i + 1] ?? ''))
+    || LOGOUT_WORDS.some((logout) => word.includes(logout)));
+}
+
+const decode = (text) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text; // a stray '%' is just text
+  }
+};
+
+/** The parts of a URL that can name an action: decoded path segments, query keys and values,
+ *  each split again on '/' (an encoded %2F, a return_to=/logout value). */
+const partsOf = (url) => {
+  const { pathname, searchParams } = new URL(url);
+  return [...pathname.split('/').map(decode), ...[...searchParams].flat()].flatMap((part) => part.split('/'));
+};
 
 /**
  * True when opening `url` could change state: a path segment, query key or query value looks
- * like a word such as logout or delete (see looksUnsafe). `exclude` patterns
- * always block; `allow` patterns reopen URLs the default word list would block.
+ * like a word such as logout or delete (see looksUnsafe). `exclude` patterns (tested against
+ * the whole URL) always block; an `allow` pattern reopens only the parts it matches, so
+ * --allow archive keeps /posts/archive/7/delete blocked.
  */
 export function isUnsafe(url, { exclude = [], allow = [] } = {}) {
   if (exclude.some((pattern) => pattern.test(url))) return true;
-  if (allow.some((pattern) => pattern.test(url))) return false;
-  const { pathname, searchParams } = new URL(url);
-  return [...pathname.split('/'), ...[...searchParams].flat()].some(looksUnsafe);
+  return partsOf(url).some((part) => !allow.some((pattern) => pattern.test(part)) && looksUnsafe(part));
 }
 
 /** True when the URL's last path segment has a known file extension (sitemap.xml aside). */

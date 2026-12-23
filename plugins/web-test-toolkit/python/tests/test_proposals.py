@@ -439,3 +439,18 @@ def test_cli_decide_errors(tmp_path):
     refused = run_cli_tty("decide", str(plan_path), "all", "--accept", "--by", "NCM", cwd=work)
     assert refused.returncode == 1 and "Không còn đề xuất" in refused.output
     assert run_cli("decide", str(plan_path), "Shop_TC001#1", "--by", "NCM", cwd=work).returncode == 2
+
+
+def test_a_new_case_never_overwrites_a_footer_row_under_the_table(tmp_path):
+    source = build_workbook(tmp_path / "w.xlsx")
+    workbook = load_workbook(source)
+    sheet = workbook[SHEET]
+    last = max(row for row in range(9, sheet.max_row + 1) if sheet[f"A{row}"].value)
+    sheet[f"C{last + 1}"], sheet[f"E{last + 1}"] = "合計 (Total)", f"=COUNTA(A9:A{last})"
+    workbook.save(source)
+    out = tmp_path / "out.xlsx"
+    result = write_case_changes(source, out, SHEET, [], [{"id": "Shop_TC006", "title": "Back", "steps": ["Click Back."]}], {})
+    assert result["added"] == [["Shop_TC006", last + 2]]
+    sheet = load_workbook(out)[SHEET]
+    assert (sheet[f"C{last + 1}"].value, sheet[f"E{last + 1}"].value) == ("合計 (Total)", f"=COUNTA(A9:A{last})")
+    assert sheet[f"A{last + 2}"].value == "Shop_TC006"

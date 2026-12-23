@@ -6,7 +6,8 @@
 // into route templates, captures one representative page per template, probes files
 // without downloading them, then checks which role can open which template.
 // Read-only by design: it follows links, never clicks or submits, skips URLs that look
-// state-changing, and aborts any request a page itself makes to one. A server-side redirect
+// state-changing, and aborts any request a page itself makes to one, and any POST/PUT/DELETE
+// a page sends the site (--allow <regex> reopens one, e.g. a GraphQL query). A server-side redirect
 // to such a URL (from a link, an image or a fetch) is not intercepted.
 //
 // Usage:  node crawl.mjs <url> [--roles admin,user] [--login-path /login]
@@ -122,6 +123,7 @@ process.on('SIGINT', () => {
 });
 
 const UNGUARDED_TYPES = new Set(['script', 'stylesheet', 'font']);
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const SCREENSHOT_TIMEOUT_MS = 15_000;
 const MAX_SCRIPTS = 20;
 const MAX_SCRIPT_BYTES = 10 * 1024 * 1024;
@@ -160,12 +162,16 @@ function intake(href, from) {
 async function openContext(browser, statePath) {
   const context = await browser.newContext({ baseURL: origin, storageState: statePath });
   // A page may itself request a state-changing URL (<img src="/logout">, an auto-firing
-  // fetch), on this origin or the site's API host (api.<site>). Abort those. Scripts, styles
-  // and fonts are left alone so that a file merely named reset.css still loads.
+  // fetch) on any host — the sign-in provider's logout ends the saved session too — or send
+  // the site (or its API host, api.<site>) a POST/PUT/DELETE. Abort those; --allow reopens a
+  // write whose URL it matches. Scripts, styles and fonts are left alone so that a file merely
+  // named reset.css still loads.
   await context.route('**/*', (route) => {
     const request = route.request();
     const url = request.url();
-    if (UNGUARDED_TYPES.has(request.resourceType()) || !sameSite(url, origin) || !isUnsafe(url, filters)) {
+    const write = !READ_METHODS.has(request.method()) && sameSite(url, origin)
+      && !filters.allow.some((pattern) => pattern.test(url));
+    if (UNGUARDED_TYPES.has(request.resourceType()) || (!write && !isUnsafe(url, filters))) {
       return route.continue();
     }
     state.unsafeSkipped.add(url);
@@ -320,10 +326,12 @@ async function crawlRole(browser, role, statePaths) {
   let sessionCheck = null;
   let roleStop = null;
 
+  /** Queue `url` unless it is null, too deep or already queued; true when it was queued. */
   const enqueue = (url, depth) => {
-    if (url === null || depth > config.maxDepth || queued.has(url)) return;
+    if (url === null || depth > config.maxDepth || queued.has(url)) return false;
     queued.add(url);
     queue.push({ url, depth });
+    return true;
   };
   // Bundle routes with :params are retried whenever the queue runs dry, since the pages
   // crawled so far may have revealed an id to fill them with. Returns how many were queued.
@@ -333,10 +341,9 @@ async function crawlRole(browser, role, statePaths) {
     let added = 0;
     for (const entry of state.bundle.routes) {
       if (entry.outcome === 'pending' || entry.outcome === 'no-id') resolveBundleRoute(entry, seenPaths);
-      if (entry.outcome === 'queued' && !queued.has(entry.url)) {
-        enqueue(entry.url, 1);
-        added += 1;
-      }
+      // Count only what really entered the queue: a refused route (--max-depth 0) counted as
+      // added would keep the idle worker spinning without ever awaiting.
+      if (entry.outcome === 'queued' && enqueue(entry.url, 1)) added += 1;
     }
     return added;
   };
@@ -345,10 +352,13 @@ async function crawlRole(browser, role, statePaths) {
   // still loads, it is the latter: keep those records as access findings. Otherwise the
   // session is dead and only the tester can sign in again: stop the role.
   async function checkSession() {
+    // Follow redirects (/ -> /dashboard is a live session); dead means an error, or landing
+    // on the login page or off the site (a sign-in provider).
     const check = await context.request
-      .get(startUrl, { maxRedirects: 0, failOnStatusCode: false, timeout: 15_000 })
+      .get(startUrl, { failOnStatusCode: false, timeout: 15_000 })
       .catch(() => null);
-    if (check?.ok()) loginRedirects = 0;
+    const landed = check && new URL(check.url());
+    if (check?.ok() && landed.origin === origin && landed.pathname !== config.loginPath) loginRedirects = 0;
     else if (role === ANONYMOUS) roleStop = `role ${ANONYMOUS}: the start page needs a login — guests only see the login page`;
     else roleStop = `session for role ${role} expired — sign in again with login.mjs and re-crawl, coverage incomplete`;
   }

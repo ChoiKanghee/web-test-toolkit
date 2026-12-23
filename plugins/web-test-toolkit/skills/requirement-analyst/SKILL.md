@@ -190,7 +190,10 @@ follows same-origin links, `sitemap.xml` and the routes declared in the SPA's JS
   buttons. `opened` ones are crawled like links; `unsafe` and `no-id` (a `:param` no crawled
   page could fill) ones are not — cover them with chrome-devtools MCP if they matter.
 - **Skipped URLs** under Warnings were never opened because they look state-changing (logout,
-  delete, export...). If one is safe and matters, rerun with `--allow <regex>`.
+  delete, export...), or because the page itself sent the site a POST/PUT/DELETE. If one is
+  safe and matters, rerun with `--allow <regex>`: it is matched against one path segment or
+  query value (`--allow '^export$'`), and reopens a POST whose URL it matches (a GraphQL
+  endpoint that only reads: `--allow graphql`).
 
 It only follows links and never clicks or submits, which makes it fit for production — with
 the redirect caveat under Gotchas. Limits:
@@ -252,7 +255,8 @@ yourself. A line without the tester's record does not pass the gate. Wait until
   the tester for the right path.
 - A saved session expires: the crawl stops that role with a warning (`session ... expired`).
   Run `login.mjs` again for the role, then re-crawl.
-- The crawler aborts requests a page itself makes to a state-changing URL, but it cannot
+- The crawler aborts requests a page itself makes to a state-changing URL (on any host) and
+  every POST/PUT/DELETE it sends the site, but it cannot
   intercept a server-side redirect to one — whether the redirect answers a link, an image or
   a fetch. Keep `--exclude` for known dangerous paths.
 - Bundle route discovery reads only the start page's own `<script>` / `modulepreload` files

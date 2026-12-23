@@ -102,6 +102,7 @@ export async function startFixture({
   tooManyRequests = null,
   slowFontHome = false,
   denyByRedirect = false,
+  homeRedirect = false, // '/' answers 302 to '/home', as many sites send / to a dashboard
 } = {}) {
   const requests = [];
   const logins = { admin: 0, user: 0 };
@@ -194,7 +195,11 @@ export async function startFixture({
     if (pathname === '/login2') return send(200, loginStepOne);
     if (pathname === '/login-sso') return send(200, loginWithSso);
     if (pathname === '/oauth/google') return send(200, html('Google', '<main><p>Choose an account</p></main>'));
-    if (pathname === '/') return send(200, home(role, { slowFontHome, denyByRedirect }));
+    if (pathname === '/' && homeRedirect) {
+      res.writeHead(302, { location: '/home' });
+      return res.end();
+    }
+    if (pathname === '/' || (homeRedirect && pathname === '/home')) return send(200, home(role, { slowFontHome, denyByRedirect }));
     if (pathname === '/public') return send(200, PUBLIC_PAGE);
     if (pathname === '/no-form') return send(200, html('No form', '<main><p>Nothing to fill</p></main>'));
     if (pathname === '/long-poll') {
@@ -210,7 +215,12 @@ export async function startFixture({
       return send(200, html('Orders', `<main>${links.join(' ')}</main>`));
     }
     if (order) {
-      const trap = order[1] === '1' ? '<img src="/logout" alt="">' : '';
+      // Order 1 fires state-changing requests by itself: a logout image on this site and on
+      // another host name for the same server, and a POST on load.
+      const other = `http://localhost:${req.socket.localPort}`;
+      const trap = order[1] === '1'
+        ? `<img src="/logout" alt=""><img src="${other}/logout" alt=""><script>fetch('/api/mark-read', { method: 'POST' })</script>`
+        : '';
       return send(200, html(`Order ${order[1]}`, `<main><h1>Order ${order[1]}</h1><button>Refund</button>${trap}</main>`));
     }
     if (pathname === '/spa-admin') {

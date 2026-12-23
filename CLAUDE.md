@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `web-test-toolkit` is not an application — it is a **skill-driven E2E testing workflow** that
 follows a tester's four steps (requirement analysis → test design → execution → result
 analysis), each ending at a tester approval gate. The "code" is a Claude Code plugin in
-`plugins/web-test-toolkit/`: six workflow skills, the `test-case-import` skill and a `setup` skill
+`plugins/web-test-toolkit/`: the `web-test` orchestrator and six step skills, the `test-case-import` skill and a `setup` skill
 under `skills/`, plus the Node scripts they drive (`explore.mjs`, `crawl.mjs`, `login.mjs`,
 `coverage.mjs`, `report.mjs`, `gate.mjs`, `bugs.mjs`) and small shared libs in
 `test-designer/lib/`, `test-runner/lib/`, `web-test/lib/` and `result-analyst/lib/`. The workbook
@@ -40,6 +40,8 @@ node plugins/web-test-toolkit/skills/test-designer/coverage.mjs https://example.
 npm run test:unit                                  # node --test for the skill scripts (no target site needed)
 python -m pip install -r plugins/web-test-toolkit/python/requirements.txt   # once, for the workbook import
 python -m pytest plugins/web-test-toolkit/python/tests                     # its tests
+python -m pytest plugins/web-test-toolkit/python/tests/test_gate.py -k approve   # one file / one test
+node --test plugins/web-test-toolkit/skills/test-runner/report.test.mjs          # one Node test file
 
 # 3 EXECUTE — the agent authors artifacts/<host>/tests/*.spec.mjs, then
 BASE_URL=https://example.com npm test              # all specs for that host; refuses before G2
@@ -53,7 +55,21 @@ BASE_URL=https://example.com npx playwright test --config plugins/web-test-toolk
 BASE_URL=https://example.com npx playwright test --config plugins/web-test-toolkit/skills/test-runner/playwright.config.mjs -g "TC-003"
 
 npx playwright show-report artifacts/example.com/html-report
+
+# WORKBOOK PATH (replaces steps 1–2 when the team already has an .xlsx of test cases)
+W=plugins/web-test-toolkit/python/wtt_import.py
+python $W import TestCase_IT.xlsx                                  # -> artifacts/<Function>/test-plan.yaml + import-review.md
+python $W check|report|verify artifacts/<Function>/test-plan.yaml  # verify exit 0 = approved and unchanged
+python $W decide <plan> <TC>#<n> <TC> --accept|--reject            # tester's terminal only
+python $W write-changes <plan> <workbook>                          # accepted proposals -> <name>_updated.xlsx
+python $W approve <plan>                                           # tester's terminal only
+python $W write-automation <plan> <workbook> [--in-place]          # Automated / Not Automated column
+python $W select <plan> --scope all|pending|retest --format pytest-k
 ```
+
+Playwright ships no Chromium for some new Linux releases ("does not support chromium on <os>"):
+install Google Chrome and set `WEBTEST_BROWSER_CHANNEL=chrome` (read by `lib/playwright.mjs` and
+`playwright.config.mjs`).
 
 **On Windows PowerShell** the inline `VAR=value cmd` prefix does not exist — use
 `$env:BASE_URL = "https://example.com"; npm test`, or run these through the Bash tool.
@@ -86,6 +102,18 @@ there until the tester approves**. `plugins/web-test-toolkit/skills/web-test/SKI
 4. **result-analyst** — writes `bug-report.md` (one bug per cause, stable ids, evidence copied
    to `bugs/BUG-NNN/`, release recommendation). → **G4**, then `bugs.mjs` exports `bugs.csv`
    and copies the round's approved files to `lich-su/<YYYY-MM-DD_HHmm of G4>/` (once per approval).
+
+### The workbook path
+
+`test-case-import` keys its bundle by the workbook's function, not a host:
+`artifacts/<Function>/test-plan.yaml`, with TC ids `<Function>_TC<NNN>` kept from the workbook.
+The workbook is the source of truth: each case gets a decision `auto` / `partial` / `manual` /
+`need_info` (seeded from its Automation column; a tick changed in Excel wins on re-import);
+anything the AI adds to a case's content is a `proposals` / `proposed_cases` entry the tester
+decides, and the plan cannot be approved while one is undecided or accepted but not yet written
+back with `write-changes`. Only `auto`/`partial` cases are generated (pytest) and run; results
+go back into the workbook's 1回目/2回目/3回目 round columns only after G4. Re-importing keeps the
+decisions of unchanged cases.
 
 ### Approval gates
 
@@ -205,6 +233,11 @@ unclassified-failure check read; a TC reported twice keeps its worst result.
   🔒 unverified. The tester re-approves with `approve.mjs` G1, G2, G3, G4 in that order.
   In the workbook import, decisions on edit proposals made before 0.6.0 no longer match (the
   fingerprint now includes the case id), so those proposals are undecided again: `decide` anew.
+  The same happens to edit decisions made with 0.7.0 or earlier: the fingerprint now also holds
+  the content the edit replaces (`fingerprint` in `wtt/gate.py`), so a decision never follows
+  its case id onto a renumbered case or a cell the tester rewrote since.
+  `plan_state` also reports an approved plan as stale while any proposal is open (the hash leaves
+  proposals out).
 - `.mcp.json` pins `chrome-devtools-mcp` to an exact version (it runs on every session start on
   every tester's machine). Bump it on purpose, and check that the tool names the skills use
   (`grep -rhoE 'chrome-devtools__[a-z_]+' plugins/*/skills`) and `--chrome-arg` still exist.
@@ -246,8 +279,12 @@ unclassified-failure check read; a TC reported twice keeps its worst result.
 - An MCP case that writes real data on staging must be cleaned up by the agent right after the
   verdict is recorded — nothing enforces it the way a Playwright fixture would.
 - `crawl.mjs` is read-only by design: it follows links only, skips URLs whose path or query
-  contains logout/delete/export-style words, and aborts such requests made by pages
-  themselves, to the site or its API subdomains (`sameSite` in `lib/site-map.mjs`). Routes found in the SPA's JS bundle go through the same filter (plus `live` and
+  contains logout/delete/export-style words (decoded, split on separators and camelCase;
+  `isUnsafe` in `lib/url-template.mjs`), aborts such requests made by pages themselves to any
+  host (a sign-in provider's logout ends the saved session too), and aborts any POST/PUT/DELETE
+  a page sends the site or its API subdomains (`sameSite` in `lib/site-map.mjs`). `--allow`
+  reopens only the URL part it matches (one path segment or query value), and a write whose
+  URL it matches — an SPA that reads data by POST (GraphQL) needs one. Routes found in the SPA's JS bundle go through the same filter (plus `live` and
   `callback`). It cannot intercept a server-side redirect to such a URL, so keep `--exclude`
   for known dangerous paths. `artifacts/<host>/.auth/<role>.json` holds live session tokens.
 - An SPA answers HTTP 200 for every URL, so the access matrix also reads the page's own API

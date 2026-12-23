@@ -58,3 +58,21 @@ test('a field is named by its <label>, without the text of the control inside it
   assert.match(md, /name=`qty` — Quantity$/m);
   assert.match(md, /name=`note` — Note$/m);
 });
+
+test('a failed --steps fill never writes the typed value into the evidence', async (t) => {
+  const fixture = await startFixture({ requireAuth: false });
+  t.after(fixture.close);
+  const cwd = mkdtempSync(path.join(tmpdir(), 'webtest-explore-'));
+  const env = { ...process.env };
+  delete env.WEBTEST_HOST;
+  const steps = path.join(cwd, 'steps.json');
+  // <body> is not a text field, so the fill fails at once.
+  writeFileSync(steps, JSON.stringify([{ fill: 'body', value: 'hunter2-secret' }]));
+  await run(process.execPath, [path.join(here, 'explore.mjs'), `${fixture.url}/public`, '--steps', steps], { cwd, env });
+  const dir = path.join(cwd, 'artifacts', new URL(fixture.url).host.replace(/[^a-z0-9.-]/gi, '_'));
+  const consoleJson = readFileSync(path.join(dir, 'console.json'), 'utf8');
+  assert.match(consoleJson, /step-error/);
+  for (const file of ['console.json', 'exploration.md']) {
+    assert.doesNotMatch(readFileSync(path.join(dir, file), 'utf8'), /hunter2-secret/, file);
+  }
+});

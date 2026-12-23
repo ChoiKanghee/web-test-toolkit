@@ -70,8 +70,25 @@ test('isUnsafe blocks actions carried in the query string (Review Focus)', () =>
   assert.equal(isUnsafe('https://app.test/items?sort=created'), false);
 });
 
+test('isUnsafe catches logout inside longer words, encoded, and carried in a query value', () => {
+  for (const tail of [
+    '/j_spring_security_logout', '/doLogout.action', '/logoutall', '/log%6Fut', '/api%2Flogout',
+    '/switch-locale?return_to=/logout', '/account/Sign-Out',
+  ]) {
+    assert.equal(isUnsafe(`https://app.test${tail}`), true, tail);
+  }
+  assert.equal(isUnsafe('https://app.test/catalog/outdoor'), false);
+  assert.equal(isUnsafe('https://app.test/blog/100%'), false); // a stray % does not throw
+});
+
+test('--allow reopens only the part it matches', () => {
+  const filters = { allow: [/^archive$/i] };
+  assert.equal(isUnsafe('https://app.test/posts/archive', filters), false);
+  assert.equal(isUnsafe('https://app.test/posts/archive/7/delete', filters), true);
+});
+
 test('--exclude adds blocks; --allow reopens defaults but never overrides --exclude', () => {
-  const filters = { exclude: [/\/billing/], allow: [/\/remove-bg-tool/, /\/billing/] };
+  const filters = { exclude: [/\/billing/], allow: [/^remove-bg-tool$/, /billing/] };
   assert.equal(isUnsafe('https://app.test/billing/plans', filters), true);
   assert.equal(isUnsafe('https://app.test/remove-bg-tool', filters), false);
   assert.equal(isUnsafe('https://app.test/logout', filters), true);
