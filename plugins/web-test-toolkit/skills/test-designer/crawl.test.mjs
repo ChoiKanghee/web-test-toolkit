@@ -206,6 +206,15 @@ describe('crawl failures and limits', () => {
     assert.equal(map.access['/admin'].user, 'login-redirect');
   });
 
+  test('a sitemap longer than --max-pages × --samples is cut, with a warning', async (t) => {
+    const fixture = await startFixture();
+    t.after(() => fixture.close());
+
+    const run = await runCrawl(fixture, ['--max-pages', '1', '--samples', '1'], { roles: ['admin'] });
+    assert.equal(run.code, 0, run.stderr);
+    assert.ok(run.siteMap().limitWarnings.some((w) => /sitemap lists more than 1 URLs/.test(w)));
+  });
+
   test('--max-depth 0 crawls the start page only and ends at once', async (t) => {
     const fixture = await startFixture();
     t.after(() => fixture.close());

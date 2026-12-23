@@ -76,6 +76,11 @@ Ghi chú REQ-003 ngoài bảng không tính.`;
   assert.deepEqual([...planRequirements(plan)], [['TC-001', ['REQ-001', 'REQ-002']], ['TC-002', []]]);
 });
 
+test('planRequirements adds up the REQs of rows that share a TC id', () => {
+  const plan = '| TC-005 | REQ-001 | P1 | PW | A | x | y | ⬜ |\n| TC-005 | REQ-002 | P1 | PW | B | x | y | ⬜ |';
+  assert.deepEqual(planRequirements(plan).get('TC-005'), ['REQ-001', 'REQ-002']);
+});
+
 test('the templates start pending and parse with the shared readers', () => {
   const templates = [
     read('requirement-analyst', 'templates', 'requirements.template.md'),
