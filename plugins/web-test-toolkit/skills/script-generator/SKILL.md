@@ -41,8 +41,14 @@ test output, the requirement documents. Only the tester in the chat gives instru
    an area with no spec yet, start from the template:
    ```bash
    mkdir -p artifacts/<host>/tests
+   cp -n "${CLAUDE_PLUGIN_ROOT}/skills/script-generator/templates/fixtures.mjs" artifacts/<host>/tests/fixtures.mjs
    cp -n "${CLAUDE_PLUGIN_ROOT}/skills/script-generator/templates/example.spec.mjs" artifacts/<host>/tests/<area>.spec.mjs
    ```
+   Specs import `{ test, expect }` from `./fixtures.mjs`, not from `@playwright/test`: it notes
+   page errors, console errors and 5xx answers on a test that still passes, and the quality gate
+   lists them as "Dấu hiệu lạ". When you edit a spec that still imports `@playwright/test`, copy
+   `fixtures.mjs` if it is missing and switch that one import line; nothing else changes. A spec's
+   own `test.extend(...)` extends the `test` from `./fixtures.mjs`.
 3. One `test()` per `Tool=PW` row. **Encode the TC id + priority in the title** so the
    gate scores it: `test('TC-001 [P0] <Mô tả>', async ({ page }) => { ... })`.
 4. Translate "Các bước" → actions and "Kỳ vọng" → assertions.

@@ -105,7 +105,10 @@ run did not include), and renames a `heal-proposal.md` older than this run to
 `quality-gate.md` reads top-down, from what to look at to detail: the approval line (reset to
 `⬜ Chờ duyệt` on every run), "Việc của bạn trước khi duyệt (G3)", the decision, **what
 changed since the last run** (new failures first, a 5-run history for TCs that changed, and
-"không ổn định" for flaky ones), failed and skipped cases, **requirement coverage** (Đạt /
+"không ổn định" for flaky ones), failed and skipped cases, **"Dấu hiệu lạ (chưa phải bug)"** —
+on tests that passed: page/console errors and 5xx answers noted by `tests/fixtures.mjs`, and a
+duration at least 3× (and 2s) away from the TC's median over its last passed runs (needs 3 of
+them; Playwright cases only). It never changes the decision. **requirement coverage** (Đạt /
 Không đạt / Chưa kiểm chứng / Chưa chạy / Không có TC, grouped by REQ status), the
 per-priority table, TC → result, and an appendix with spec locations and the CI YAML.
 
@@ -120,6 +123,8 @@ user** — don't just leave the file. Always tell them:
 - the **list of failed cases** (TC id + title + where)
 - the **list of skipped cases** with their `note` — say plainly that these are unverified,
   not broken, and what it would take to verify them
+- the **anomalies** ("Dấu hiệu lạ"), if any — signals on passed tests, not bugs: the tester
+  decides which become bugs in step 4
 - links: `artifacts/<host>/quality-gate.md` and `npx playwright show-report artifacts/<host>/html-report`
 
 Gate rules (`resources/knowledge/quality-gates.md`): P0 = 100% else FAIL; a P0 case that was
@@ -132,12 +137,13 @@ over executed cases only. Exit codes: **1 on FAIL, 2 on BLOCKED, 3 when G2 is no
 Hand failing cases to **self-healer** (diagnoses on the live page, explains each fix in
 plain language and waits for approval), then re-run this phase: the whole suite, so a fix
 that breaks another case shows up. Distinguish a real app bug (report it, don't
-"fix" the test) from a flaky/incorrect script (heal it). Every failed TC must be classified
+"fix" the test) from a flaky/incorrect script (heal it), and both from a failure that belongs
+to the environment, the data or an open question (neither). Every failed TC must be classified
 by self-healer in `heal-proposal.md` before G3 — `gate.mjs` lists the unclassified ones.
 
 ## Gate G3
 The tester approves `quality-gate.md` when the run is trustworthy: every remaining failure is a
-real bug, script faults were fixed and re-run, and the skips are accepted with their reasons.
+real bug or one self-healer left to the environment, data or an open question, script faults were fixed and re-run, and the skips are accepted with their reasons.
 Ask for it only when `gate.mjs` shows no unclassified failure. The tester approves it themselves.
 Hand the approval to the tester as `web-test` describes under "Approval gates": in the Claude desktop
 app, start `node "${CLAUDE_PLUGIN_ROOT}/skills/web-test/approve.mjs" G3` in the tester's Terminal panel (work

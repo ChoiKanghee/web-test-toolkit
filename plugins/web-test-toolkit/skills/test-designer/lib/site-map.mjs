@@ -218,6 +218,76 @@ function renderWarnings({ skeletonMismatch: mismatched, unsafeSkipped, externalO
   return lines.length ? lines.join('\n') : '_None._';
 }
 
+/**
+ * What changed since the previous crawl's site map: templates added or gone, access cells that
+ * changed (opened first: a role that can now open what it could not is the likeliest
+ * authorization regression), new console errors / failed requests, file status flips. Pure.
+ * Only roles and templates present in both crawls are compared.
+ */
+export function compareSiteMaps(previous, current) {
+  const before = new Map(previous.templates.map((t) => [t.template, t]));
+  const now = new Map(current.templates.map((t) => [t.template, t]));
+  const roles = current.roles.filter((role) => previous.roles.includes(role));
+  const access = [];
+  for (const [template, cells] of Object.entries(current.access ?? {})) {
+    const was = previous.access?.[template];
+    if (!was) continue;
+    for (const role of roles) {
+      const [from, to] = [was[role], cells[role]];
+      if (!from || !to || from === to || from === 'not-probed' || to === 'not-probed') continue;
+      access.push({ template, role, before: from, after: to, opened: to === 'allowed' });
+    }
+  }
+  access.sort((a, b) => Number(b.opened) - Number(a.opened) || a.template.localeCompare(b.template));
+  const healthKey = (h) => JSON.stringify([h.template, h.type, h.text]);
+  const knownHealth = new Set(previous.health.map(healthKey));
+  return {
+    previousCrawl: previous.finishedAt ?? previous.startedAt ?? null,
+    partial: previous.limitWarnings.length > 0 || current.limitWarnings.length > 0,
+    rolesNotCompared: [...new Set([...previous.roles, ...current.roles])].filter((role) => !roles.includes(role)),
+    added: current.templates.filter((t) => !before.has(t.template)).map((t) => ({ template: t.template, kind: t.kind })),
+    removed: previous.templates.filter((t) => !now.has(t.template)).map((t) => ({ template: t.template, kind: t.kind })),
+    access,
+    newHealth: current.health.filter((h) => !knownHealth.has(healthKey(h))).map(({ template, type, text }) => ({ template, type, text })),
+    fileStatus: current.templates
+      .filter((t) => t.kind === 'file' && before.has(t.template) && before.get(t.template).status !== t.status)
+      .map((t) => ({ template: t.template, before: before.get(t.template).status, after: t.status })),
+  };
+}
+
+function renderChanges(changes) {
+  if (changes === undefined) return [];
+  const heading = '## Changes since the last crawl';
+  if (changes === null) return [heading, '_First crawl of this site: nothing to compare yet._'];
+  if (changes.unreadable) return [heading, `_The previous site-map.json could not be read (${changes.unreadable}): nothing compared this time._`];
+  const kinds = (rows) => rows.map((r) => (r.kind === 'file' ? `${r.template} [file]` : r.template));
+  const empty = !changes.added.length && !changes.removed.length && !changes.access.length
+    && !changes.newHealth.length && !changes.fileStatus.length;
+  return [
+    heading,
+    [
+      `Compared with the crawl of ${changes.previousCrawl ?? 'an unknown date'}. A change is a lead to re-check, not a bug.`,
+      changes.partial ? '> One of the two crawls hit a limit: a template "gone" may only be unvisited.' : '',
+      changes.rolesNotCompared.length ? `> Roles in only one crawl, not compared: ${changes.rolesNotCompared.join(', ')}.` : '',
+    ].filter(Boolean).join('\n\n'),
+    ...(empty ? ['_No change._'] : []),
+    ...(changes.access.length
+      ? ['### Access changes', 'A role that can now open what it could not (**opened**) is the likeliest authorization regression: re-test it first.',
+        table(['Template', 'Role', 'Before', 'Now', ''], changes.access.map((a) => [a.template, a.role, a.before, a.after, a.opened ? '**opened**' : '']))]
+      : []),
+    ...(changes.fileStatus.length
+      ? ['### File status changes', table(['Template', 'Before', 'Now'], changes.fileStatus.map((f) => [f.template, f.before, f.after]))]
+      : []),
+    ...(changes.newHealth.length
+      ? ['### New console errors and failed requests',
+        table(['Template', 'Type', 'Message'], changes.newHealth.slice(0, EXAMPLE_LIMIT).map((h) => [h.template, h.type, firstLine(h.text)])),
+        ...(changes.newHealth.length > EXAMPLE_LIMIT ? [`_${changes.newHealth.length - EXAMPLE_LIMIT} more in site-map.json._`] : [])]
+      : []),
+    ...(changes.added.length ? ['### New templates', kinds(changes.added).map((t) => `- ${t}`).join('\n')] : []),
+    ...(changes.removed.length ? ['### Templates gone', kinds(changes.removed).map((t) => `- ${t}`).join('\n')] : []),
+  ];
+}
+
 /** The site-map.md report. */
 export function renderSiteMap(map) {
   const pages = map.templates.filter((t) => t.kind === 'page');
@@ -234,6 +304,7 @@ export function renderSiteMap(map) {
       `- **Templates:** ${pages.length} pages, ${files.length} files`,
       `- **Crawled:** ${map.startedAt} to ${map.finishedAt}`,
     ].join('\n'),
+    ...renderChanges(map.changes),
     '## Templates',
     pages.length
       ? table(

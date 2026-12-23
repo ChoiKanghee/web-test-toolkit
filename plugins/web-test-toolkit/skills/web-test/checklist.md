@@ -37,7 +37,7 @@ EXECUTE — script-generator, test-runner, self-healer (`artifacts/<host>/qualit
 - [ ] `report.mjs` produced `quality-gate.md`; decision (PASS/CONCERNS/BLOCKED/FAIL) matches reality
 - [ ] **Reported back to the user**: counts, per-priority rates, what changed since the last run, requirement coverage, failed and skipped lists, links
 - [ ] On staging for any data-mutating case; prod only for read-only/negative checks
-- [ ] On failures: diagnosed on the live page; distinguished real app bug vs flaky/wrong script
+- [ ] On failures: diagnosed on the live page; sorted each into real app bug / not the app nor the script (environment, data, outside service, expectation) / test fix
 - [ ] Explained each fix in plain words (no diff) and **waited for approval** before applying
 - [ ] Every failed TC classified in `heal-proposal.md` (`gate.mjs` shows none unclassified)
 - [ ] Tester approved `quality-gate.md` (G3)

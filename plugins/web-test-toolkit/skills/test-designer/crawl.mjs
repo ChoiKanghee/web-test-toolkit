@@ -20,11 +20,12 @@
 // or, beside signed-in roles, what a guest can open). A session that dies mid-crawl stops that role (sign in again, re-crawl).
 //
 // Output: artifacts/<host>/crawl/site-map.md    (what an agent reads)
-//         artifacts/<host>/crawl/site-map.json  (everything, untruncated)
+//         artifacts/<host>/crawl/site-map.json  (everything, untruncated; the previous one is the
+//                                                baseline of "Changes since the last crawl")
 //         artifacts/<host>/crawl/pages/<url>/   (exploration.md + screenshot.png; cleared per crawl)
 //         artifacts/<host>/.auth/<role>.json    (saved sessions — they contain tokens)
 
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { ANONYMOUS, missingSessions, sessionPath } from './lib/auth.mjs';
@@ -32,7 +33,7 @@ import { bundleDir, hostOf, pageDir } from './lib/bundle.mjs';
 import { capturePage, probeFile, renderExploration } from './lib/capture.mjs';
 import { launchOptions, playwrightOrExit } from './lib/playwright.mjs';
 import { extractRoutes, instantiate, scriptUrls } from './lib/route-discovery.mjs';
-import { apiDenial, buildSiteMap, renderSiteMap, sameSite } from './lib/site-map.mjs';
+import { apiDenial, buildSiteMap, compareSiteMaps, renderSiteMap, sameSite } from './lib/site-map.mjs';
 import { isFileUrl, isLoginPath, isUnsafe, normalizeUrl, redactUrl, TemplateIndex } from './lib/url-template.mjs';
 
 const { values: args, positionals } = parseArgs({
@@ -493,6 +494,15 @@ function writeOutputs() {
     { ...state, unsafeSkipped: [...state.unsafeSkipped], externalOrigins: [...state.externalOrigins] },
     index,
   );
+  const previousPath = path.join(crawlDir, 'site-map.json');
+  siteMap.changes = null;
+  if (existsSync(previousPath)) {
+    try {
+      siteMap.changes = compareSiteMaps(JSON.parse(readFileSync(previousPath, 'utf8')), siteMap);
+    } catch (error) {
+      siteMap.changes = { unreadable: error.message };
+    }
+  }
   writeFileSync(path.join(crawlDir, 'site-map.json'), JSON.stringify(siteMap, null, 2));
   writeFileSync(path.join(crawlDir, 'site-map.md'), renderSiteMap(siteMap));
   return siteMap;
