@@ -89,6 +89,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/explore.mjs" https://example.co
 #    behind a login: the tester names the login path in the chat, then signs in by hand
 node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/login.mjs" https://example.com --role default --login-path /login
 #    → artifacts/example.com/requirements.md              … tester approves (G1)
+node "${CLAUDE_PLUGIN_ROOT}/skills/requirement-analyst/overview.mjs" https://example.com   # → overview.html (mind map + flows)
 # 2 DESIGN (test-designer) → artifacts/example.com/test-plan.md
 node "${CLAUDE_PLUGIN_ROOT}/skills/test-designer/coverage.mjs" https://example.com    # must exit 0
 #                                                     … tester approves (G2)

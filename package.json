@@ -8,6 +8,7 @@
   "scripts": {
     "explore": "node plugins/web-test-toolkit/skills/test-designer/explore.mjs",
     "crawl": "node plugins/web-test-toolkit/skills/test-designer/crawl.mjs",
+    "overview": "node plugins/web-test-toolkit/skills/requirement-analyst/overview.mjs",
     "coverage": "node plugins/web-test-toolkit/skills/test-designer/coverage.mjs",
     "test": "playwright test --config plugins/web-test-toolkit/skills/test-runner/playwright.config.mjs",
     "test:unit": "node --test",

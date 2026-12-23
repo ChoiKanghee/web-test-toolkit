@@ -1,6 +1,6 @@
 ---
 name: requirement-analyst
-description: Analyse a website's requirements before any test case is written — read the requirement documents the tester points to (anywhere on their machine, or artifacts/<host>/requirements/, where every spec and mockup given in the chat is saved with a date); on later rounds it reads only documents changed since the last approval, and tidies old versions into cu/ when the tester asks ("dọn tài liệu"), explore the live site, and infer business rules where no document covers them. Use when asked to analyse requirements, business rules or business flows of a web app, or as the first step of testing a site. Produces artifacts/<host>/requirements.md for the tester to approve (gate G1). Step 1 of the web-test workflow.
+description: Analyse a website's requirements before any test case is written — read the requirement documents the tester points to (anywhere on their machine, or artifacts/<host>/requirements/, where every spec and mockup given in the chat is saved with a date); on later rounds it reads only documents changed since the last approval, and tidies old versions into cu/ when the tester asks ("dọn tài liệu"), explore the live site, and infer business rules where no document covers them. Use when asked to analyse requirements, business rules or business flows of a web app, to draw a project overview, mind map or workflow diagram for testers ("vẽ mind map", "tổng quan dự án"), or as the first step of testing a site. Produces artifacts/<host>/requirements.md for the tester to approve (gate G1), and overview.html drawn from it. Step 1 of the web-test workflow.
 ---
 
 Turn requirement documents and the live site into a reviewable list of testable requirements.
@@ -223,6 +223,22 @@ cp -n "${CLAUDE_PLUGIN_ROOT}/skills/requirement-analyst/templates/requirements.t
 Worked example: `examples/example.com.requirements.md`. The Requirement table is read by scripts:
 keep the header row starting with `| REQ |`, one REQ per row, ids `REQ-NNN`.
 
+## Draw the overview
+
+Every time `requirements.md` is written or changed, redraw the page that lets a tester grasp the
+project in a minute — a mind map of the REQs by Nhóm and status, one diagram per `### LUỒNG-NN`
+flow, the unanswered questions:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/skills/requirement-analyst/overview.mjs" <url>   # → artifacts/<host>/overview.html
+```
+
+It is a view, not a gate: never edit `overview.html` by hand — fix `requirements.md` and redraw.
+It reads the Nhóm column and the flow steps (split on `→` or one per list line, REQ ids in
+parentheses), so give every REQ a Nhóm and write each flow step with its REQs. When the tester
+asks only for the mind map / overview, run it and give them the path. The diagrams load from the
+internet; offline the page shows the same content as text.
+
 ## Updating
 
 Keep every row and its id. New REQs take the next id after the highest. A REQ that no longer
@@ -233,7 +249,8 @@ change resets the approval line to `⬜ Chờ duyệt`**, and G2 must then be ap
 ## Hand off (G1)
 
 Tell the tester, in plain Vietnamese: how many REQs per status, the open questions, what the
-documents have that the site lacks (and the reverse), and the path of `requirements.md`. Ask them
+documents have that the site lacks (and the reverse), the path of `requirements.md`, and the path
+of `overview.html` (open it in a browser for the mind map and the flow diagrams). Ask them
 to review and edit it, answer or forward the questions, then approve it **themselves**.
 
 Hand the approval to the tester as `web-test` describes under "Approval gates": in the Claude desktop
