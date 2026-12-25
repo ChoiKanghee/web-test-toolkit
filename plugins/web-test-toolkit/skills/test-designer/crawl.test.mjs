@@ -69,6 +69,10 @@ describe('crawl as admin and user', () => {
     assert.equal(fixture.requests.some((r) => r.path === '/logout'), false);
   });
 
+  test('lets a page read with the safe QUERY method', () => {
+    assert.ok(fixture.requests.some((r) => r.method === 'QUERY' && r.path === '/api/products'));
+  });
+
   test('never receives a whole file', async () => {
     for (const file of ['/docs/manual.pdf', '/legacy/report.pdf', '/files/get', '/invoices/1.pdf']) {
       const ended = await fixture.streamEnded(file);

@@ -216,10 +216,11 @@ export async function startFixture({
     }
     if (order) {
       // Order 1 fires state-changing requests by itself: a logout image on this site and on
-      // another host name for the same server, and a POST on load.
+      // another host name for the same server, and a POST on load. It also reads with QUERY,
+      // a safe method the crawl must let through.
       const other = `http://localhost:${req.socket.localPort}`;
       const trap = order[1] === '1'
-        ? `<img src="/logout" alt=""><img src="${other}/logout" alt=""><script>fetch('/api/mark-read', { method: 'POST' })</script>`
+        ? `<img src="/logout" alt=""><img src="${other}/logout" alt=""><script>fetch('/api/mark-read', { method: 'POST' }); fetch('/api/products', { method: 'QUERY' })</script>`
         : '';
       return send(200, html(`Order ${order[1]}`, `<main><h1>Order ${order[1]}</h1><button>Refund</button>${trap}</main>`));
     }
