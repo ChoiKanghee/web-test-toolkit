@@ -25,6 +25,14 @@ Bạn đưa URL site cần test, kèm tài liệu yêu cầu nếu có. Claude l
 
 ## Cài đặt (một lần mỗi máy)
 
+**Dùng Claude desktop app** (tab Code): terminal của máy thường không có lệnh `claude`, nên bạn nhờ Claude cài. Mở một phiên chat trong app và dán câu này:
+
+> Cài plugin web-test-toolkit giúp mình: thêm marketplace `ChoiKanghee/web-test-toolkit` rồi cài `web-test-toolkit@web-test-toolkit`, dùng lệnh `claude` đi kèm desktop app nếu terminal không có lệnh đó.
+
+Cài xong, mở một phiên mới để plugin được nạp.
+
+**Đã có lệnh `claude` trong terminal** (Claude Code CLI): chạy hai lệnh
+
 ```bash
 claude plugin marketplace add ChoiKanghee/web-test-toolkit
 ```
@@ -33,13 +41,13 @@ claude plugin marketplace add ChoiKanghee/web-test-toolkit
 claude plugin install web-test-toolkit@web-test-toolkit
 ```
 
-Sau đó mở Claude Code trong thư mục bạn muốn làm việc, gõ `/web-test-toolkit:setup` (lệnh này cài Playwright và Chromium vào thư mục), rồi nói việc cần làm, ví dụ: *"test https://staging.example.com end to end"*.
+Sau đó mở Claude Code trong thư mục bạn muốn làm việc, gõ `/web-test-toolkit:setup`, rồi nói việc cần làm, ví dụ: *"test https://staging.example.com end to end"*. Lệnh setup chuẩn bị mọi thứ cho thư mục: cài Playwright và Chromium; nếu máy chưa có Node.js, hoặc chưa có Python khi bạn dùng file Excel test case, Claude hỏi bạn rồi cài giúp.
 
 ## Lưu ý
 
 - **Mật khẩu:** bạn tự gõ vào cửa sổ trình duyệt mà tool mở ra. Đừng dán mật khẩu vào chat.
 - **Test có ghi dữ liệu** chỉ chạy trên staging. Trên production chỉ chạy các test đọc dữ liệu.
-- **Duyệt gate:** bạn tự gõ xác nhận trong terminal. Claude sẽ đưa sẵn lệnh cho bạn.
+- **Duyệt gate:** trong desktop app, Claude mở sẵn lệnh duyệt ở panel Terminal; bạn chỉ cần gõ tên của mình (lần đầu) và tên gate, ví dụ `G1`. Claude không bao giờ gõ thay bạn. Ở nơi khác, Claude đưa bạn một lệnh ngắn để tự chạy.
 
 ## Mình cần feedback về
 
