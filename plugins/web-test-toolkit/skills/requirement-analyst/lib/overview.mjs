@@ -20,6 +20,9 @@ const MARKMAP = 'https://cdn.jsdelivr.net/npm/markmap-autoloader@0.18.12';
 const MERMAID = 'https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.esm.min.mjs';
 
 const html = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// markmap renders raw HTML (markdown-it html: true), so document text stays escaped. Inside a
+// `code span` Markdown shows entities literally (`&lt;`), so a span becomes a <code> element instead.
+const mdText = (text) => html(text).replace(/(?<!`)(`+)(?!`)([\s\S]+?)(?<!`)\1(?!`)/g, (_, ticks, code) => `<code>${code}</code>`);
 const mermaidLabel = (text) => text.replace(/"/g, '#quot;').replace(/</g, '#lt;').replace(/>/g, '#gt;');
 
 /** `### LUỒNG-NN: <name>` sections → `{ id, name, steps: [{ label, reqs }] }`. Steps are split on
@@ -84,18 +87,18 @@ export function renderOverview(md, site) {
   const count = (status) => requirements.filter((r) => r.status === status).length;
 
   // Mind map source (markmap reads Markdown). Escaped, so it also reads as plain text offline.
-  const map = [`# ${html(site)}`];
+  const map = [`# ${mdText(site)}`];
   for (const [name, list] of groups) {
-    map.push(`## ${html(name)} (${list.length})`, ...list.map((r) => `- ${ICON[r.status]} ${html(r.description)} · ${r.id}`));
+    map.push(`## ${mdText(name)} (${list.length})`, ...list.map((r) => `- ${ICON[r.status]} ${mdText(r.description)} · ${r.id}`));
   }
   if (flows.length) {
     map.push('## Luồng nghiệp vụ');
     for (const f of flows) {
-      map.push(`- ${f.id} ${html(f.name)}`, ...f.steps.map((s, i) => `  - ${i + 1}. ${html(s.label)}${s.reqs.length ? ` · ${s.reqs.join(', ')}` : ''}`));
+      map.push(`- ${f.id} ${mdText(f.name)}`, ...f.steps.map((s, i) => `  - ${i + 1}. ${mdText(s.label)}${s.reqs.length ? ` · ${s.reqs.join(', ')}` : ''}`));
     }
   }
   if (questions.length) {
-    map.push(`## ❓ Câu hỏi mở (${questions.length})`, ...questions.map((q) => `- ${html(q.question)}${q.who ? ` → hỏi ${html(q.who)}` : ''}${q.req ? ` · ${html(q.req)}` : ''}`));
+    map.push(`## ❓ Câu hỏi mở (${questions.length})`, ...questions.map((q) => `- ${mdText(q.question)}${q.who ? ` → hỏi ${mdText(q.who)}` : ''}${q.req ? ` · ${mdText(q.req)}` : ''}`));
   }
 
   const chip = (status, text) => `<span class="chip ${status}">${ICON[status]} ${text}</span>`;

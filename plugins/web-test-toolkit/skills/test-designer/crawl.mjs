@@ -124,7 +124,7 @@ process.on('SIGINT', () => {
 });
 
 const UNGUARDED_TYPES = new Set(['script', 'stylesheet', 'font']);
-const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'QUERY']); // QUERY: safe, read-only (RFC draft); practicesoftwaretesting.com lists products with it
 const SCREENSHOT_TIMEOUT_MS = 15_000;
 const MAX_SCRIPTS = 20;
 const MAX_SCRIPT_BYTES = 10 * 1024 * 1024;

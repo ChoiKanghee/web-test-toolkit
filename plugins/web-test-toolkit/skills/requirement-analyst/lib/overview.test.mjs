@@ -16,6 +16,7 @@ const MD = `# Phân tích requirement — app.test
 | REQ-002 | Giỏ hàng | Phí ship <b>30k</b> | Suy luận | Cần hỏi | — |
 | REQ-003 | Cũ | Xuất PDF | PRD | Bỏ | PRD |
 | REQ-004 | | "Tìm" đơn | Suy luận | Chấp nhận tạm | — |
+| REQ-005 | Danh mục | Trang \`/category/<tên>\` | Suy luận | Chấp nhận tạm | — |
 
 ## Luồng nghiệp vụ
 ### LUỒNG-01: Mua hàng
@@ -64,6 +65,15 @@ test('renderOverview groups REQs, hides dropped ones, colours flow steps and esc
   assert.match(page, /s0 --&gt; s1/);
   // A previewer that blocks scripts shows the text copies, not an empty box.
   assert.match(page, /html:not\(\.js\) \.fallback \{ display: block/);
+});
+
+test('renderOverview shows a code span in the mind map as code, without entities or raw markup', () => {
+  const page = renderOverview(MD, 'app.test');
+  // markmap renders raw HTML and shows a code span's entities literally, so the span becomes <code>.
+  assert.match(page, /- 🟡 Trang <code>\/category\/&lt;tên&gt;<\/code> · REQ-005/);
+  assert.doesNotMatch(page, /`\/category|<tên>/);
+  // The offline fallback holds the same text, so it renders the same way.
+  assert.match(page, /<pre class="fallback map">[\s\S]*<code>\/category\/&lt;tên&gt;<\/code>[\s\S]*<\/pre>/);
 });
 
 test('renderOverview draws the shipped example and returns null without a REQ table', () => {
