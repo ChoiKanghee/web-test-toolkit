@@ -106,7 +106,9 @@ run did not include), and renames a `heal-proposal.md` older than this run to
 `⬜ Chờ duyệt` on every run), "Việc của bạn trước khi duyệt (G3)", the decision, **what
 changed since the last run** (new failures first, a 5-run history for TCs that changed, and
 "không ổn định" for flaky ones), failed and skipped cases, **"Dấu hiệu lạ (chưa phải bug)"** —
-on tests that passed: page/console errors and 5xx answers noted by `tests/fixtures.mjs`, and a
+on tests that passed: page/console errors and 5xx answers noted by `tests/fixtures.mjs` (one row
+per distinct message with the TCs that hit it; 5xx and JavaScript errors first, then the rarest,
+and errors seen on most TCs last), and a
 duration at least 3× (and 2s) away from the TC's median over its last passed runs (needs 3 of
 them; Playwright cases only). It never changes the decision. **requirement coverage** (Đạt /
 Không đạt / Chưa kiểm chứng / Chưa chạy / Không có TC, grouped by REQ status), the

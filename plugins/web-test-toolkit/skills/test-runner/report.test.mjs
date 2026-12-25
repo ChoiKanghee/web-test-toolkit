@@ -306,7 +306,7 @@ test('with several browser projects a case is skipped only when every browser sk
   assert.match(md, /\| TC-002 \| REQ-002 \| P2 \| PW \| ⏭️ chưa kiểm chứng \|/);
 });
 
-test('anomalies on passed tests are listed for the tester and never change the decision', async () => {
+test('anomalies on passed tests are grouped by message, rare and severe first, and never change the decision', async () => {
   const earlierRun = (runId) => ({
     runId, startedAt: '2026-09-20T00:00:00.000Z', decision: 'PASS',
     cases: [{ tc: 'TC-004', prio: 'P3', tool: 'PW', status: 'passed', durationMs: 1000 }],
@@ -316,16 +316,18 @@ test('anomalies on passed tests are listed for the tester and never change the d
     title, ok: status !== 'failed', line: 1,
     tests: [{ results: [{ status, duration, annotations: descriptions.map((description) => ({ type: 'anomaly', description })) }] }],
   });
+  const E401 = 'console: Failed to load resource: the server responded with a status of 401 ()';
+  const UNAUTH = 'console: ERROR {message: Unauthorized}';
   writeFileSync(path.join(dir, 'results.json'), JSON.stringify({
     stats: { startTime: RUN_START.toISOString() },
     suites: [{ file: 'a.spec.mjs', specs: [
-      annotated('TC-001 [P0] login', 'passed', [
-        'console: boom | pipe\nsecond line',
-        'HTTP 503 GET https://app.test/api/x?token=abc&page=2',
-        'console: c', 'console: d',
-      ]),
+      annotated('TC-001 [P0] login', 'passed', [E401, UNAUTH, "console: ERROR TypeError: Cannot read properties of undefined (reading 'name')"]),
       annotated('TC-002 [P2] headers', 'failed', ['console: only on a failure']),
-      annotated('TC-004 [P3] new', 'passed', [], 9000),
+      annotated('TC-004 [P3] new', 'passed', [E401, UNAUTH], 9000),
+      annotated('TC-005 [P1] refresh', 'passed', [E401, UNAUTH, 'HTTP 500 GET https://app.test/users/refresh?token=abc&page=2']),
+      annotated('TC-006 [P2] cart', 'passed', [E401, UNAUTH, 'console: rare | pipe\nsecond line']),
+      annotated('TC-007 [P2] cart 2', 'passed', [E401, UNAUTH, 'console: rare | pipe   second line ']),
+      annotated('TC-008 [P2] cart 3', 'passed', [E401]),
     ] }],
   }));
   const { code, stdout } = await runReport(cwd);
@@ -333,14 +335,43 @@ test('anomalies on passed tests are listed for the tester and never change the d
   const md = gateMd(dir);
   assert.match(md, /^# Quality gate — CONCERNS /); // TC-002 failed; the anomalies add nothing to it
   const section = md.split('## Dấu hiệu lạ (chưa phải bug)')[1].split('\n## ')[0];
-  assert.ok(section.includes('| TC-001 [P0] | Lỗi trên trang khi test vẫn pass | console: boom \\| pipe second line<br>HTTP 503 GET https://app.test/api/x?token=***&page=2<br>console: c<br>+1 lỗi khác |'));
-  assert.ok(section.includes('| TC-004 [P3] | Chạy chậm bất thường | 9.0s | 1.0s (trung vị 3 lần pass trước) |'));
+  const tableRows = section.split('\n').filter((line) => line.startsWith('| ') && !line.startsWith('| TC |'));
+  assert.deepEqual(tableRows.map((line) => line.split(' | ').slice(0, 3).join(' | ')), [
+    "| TC-001 [P0] | Lỗi JavaScript khi test vẫn pass | console: ERROR TypeError: Cannot read properties of undefined (reading 'name')",
+    '| TC-005 [P1] | Server trả lỗi 5xx khi test vẫn pass | HTTP 500 GET https://app.test/users/refresh?token=***&page=2',
+    '| TC-004 [P3] | Chạy chậm bất thường | 9.0s',
+    '| 2 TC: TC-006, TC-007 | Lỗi trên trang khi test vẫn pass | console: rare \\| pipe second line',
+    `| 5 TC: TC-001, TC-004, TC-005, TC-006, TC-007 | Lỗi lặp ở hầu hết TC | ${UNAUTH}`,
+    `| 6 TC: TC-001, TC-004, TC-005, TC-006, TC-007, TC-008 | Lỗi lặp ở hầu hết TC | ${E401}`,
+  ]);
+  assert.ok(section.includes('| 9.0s | 1.0s (trung vị 3 lần pass trước) |'));
   assert.ok(!section.includes('only on a failure'), 'a failed test goes to the self-healer, not here');
-  assert.match(md, /Xem 2 dấu hiệu lạ ở TC đã pass \(TC-001, TC-004\)/);
-  assert.match(md, /anomalies: 2/);
-  assert.match(stdout, /🔎 TC-004 \[P3\] Chạy chậm bất thường: 9\.0s/);
+  assert.ok(md.includes('Xem dấu hiệu lạ ở TC đã pass: 3 tín hiệu hiếm (TC-001, TC-005, TC-006, TC-007) + 2 lỗi lặp ở 5–6 TC + 1 TC chạy nhanh/chậm bất thường (TC-004).'));
+  assert.match(md, /anomalies: 6/);
+  const lines = stdout.split('\n').filter((line) => line.includes('🔎'));
+  assert.match(lines[0], /🔎 TC-001 \[P0\] Lỗi JavaScript khi test vẫn pass: console: ERROR TypeError/);
+  assert.match(lines[2], /🔎 TC-004 \[P3\] Chạy chậm bất thường: 9\.0s/);
+  assert.match(lines.at(-1), /🔎 6 TC Lỗi lặp ở hầu hết TC: console: Failed to load resource/);
+  assert.match(stdout, /không đổi quyết định: 3 tín hiệu hiếm/);
   const snapshot = JSON.parse(readFileSync(path.join(dir, 'runs', `${RUN_ID}.json`), 'utf8'));
   assert.equal(snapshot.cases.find((c) => c.tc === 'TC-004').durationMs, 9000);
+});
+
+test('a message on a few of many TCs is rare, not repeated', async () => {
+  const { cwd, dir } = bundle();
+  const annotated = (title, descriptions) => ({
+    title, ok: true, line: 1,
+    tests: [{ results: [{ status: 'passed', duration: 10, annotations: descriptions.map((description) => ({ type: 'anomaly', description })) }] }],
+  });
+  writeFileSync(path.join(dir, 'results.json'), JSON.stringify({
+    stats: { startTime: RUN_START.toISOString() },
+    suites: [{ file: 'a.spec.mjs', specs: [1, 2, 4, 5, 6, 7, 8].map((n) =>
+      annotated(`TC-00${n} [P1] t`, n <= 4 ? ['console: x'] : [])) }],
+  }));
+  await runReport(cwd);
+  const md = gateMd(dir);
+  assert.ok(md.includes('| 3 TC: TC-001, TC-002, TC-004 | Lỗi trên trang khi test vẫn pass | console: x |'), '3 of 7 is not "most"');
+  assert.ok(md.includes('Xem dấu hiệu lạ ở TC đã pass: 1 tín hiệu hiếm (TC-001, TC-002, TC-004).'));
 });
 
 test('without anomalies the section says so', async () => {
