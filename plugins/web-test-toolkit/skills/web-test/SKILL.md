@@ -25,7 +25,7 @@ Invoke each sub-skill in turn by name (`web-test-toolkit:<name>`).
 template) instead of requirements or a URL, skip steps 1–2 and run **test-case-import**: it imports the
 workbook into `artifacts/<Function>/test-plan.yaml`, reviews which cases can be automated, and stops at the
 plan approval gate (`wtt_import.py verify` must exit 0 before any test is generated). Then **script-generator**
-(section "From a workbook plan") writes pytest tests into the tester's framework for the `auto` / `partial` cases. The workbook TC ID
+(section "From a workbook plan") writes pytest tests into the tester's framework for the `auto` / `hybrid` cases (a hybrid case passes only once its judged part, by the tester or a tester-confirmed AI judge, passed too). The workbook TC ID
 (e.g. `Document_TC001`) is kept as the test ID everywhere. When the tester wants the AI to add to their cases
 (how to run them, clearer expected results, missing cases), test-case-import covers that too: content changes
 are proposals the tester accepts before they are written into the workbook.

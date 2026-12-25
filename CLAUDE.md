@@ -69,8 +69,10 @@ python $W check|report|verify artifacts/<Function>/test-plan.yaml  # verify exit
 python $W decide <plan> <TC>#<n> <TC> --accept|--reject            # tester's terminal only
 python $W write-changes <plan> <workbook>                          # accepted proposals -> <name>_updated.xlsx
 python $W approve <plan>                                           # tester's terminal only
-python $W write-automation <plan> <workbook> [--in-place]          # Automated / Not Automated column
+python $W write-automation <plan> <workbook> [--in-place]          # Automated / Hybrid / Not Automated column
 python $W select <plan> --scope all|pending|retest --format pytest-k
+python $W judge <plan> <TC>... --pass|--fail|--confirm             # tester's terminal only: hybrid judged part
+python $W verdicts <plan> [--junit results.xml]                    # hybrid results; exit 3 = still unjudged
 ```
 
 Playwright ships no Chromium for some new Linux releases ("does not support chromium on <os>"):
@@ -101,7 +103,7 @@ there until the tester approves**. `plugins/web-test-toolkit/skills/web-test/SKI
 2. **test-designer** — scores risks and writes `test-plan.md` from
    `templates/test-cases.template.md`, linking each TC to REQs; `coverage.mjs` must exit 0. → **G2**
 3. **script-generator** emits one `test()` per `Tool=PW` row (for an approved workbook
-   `test-plan.yaml`: one pytest test per `auto`/`partial` case, in the tester's framework); **test-runner** runs the specs,
+   `test-plan.yaml`: one pytest test per `auto`/`hybrid` case, in the tester's framework); **test-runner** runs the specs,
    drives `Tool=MCP` rows itself via chrome-devtools MCP, and `report.mjs` merges both into the
    gate decision; **self-healer** (only on failure) diagnoses on the live page, **explains each
    fix in plain language (never a diff — the reader is a tester) and waits for approval**, and
@@ -114,11 +116,18 @@ there until the tester approves**. `plugins/web-test-toolkit/skills/web-test/SKI
 
 `test-case-import` keys its bundle by the workbook's function, not a host:
 `artifacts/<Function>/test-plan.yaml`, with TC ids `<Function>_TC<NNN>` kept from the workbook.
-The workbook is the source of truth: each case gets a decision `auto` / `partial` / `manual` /
-`need_info` (seeded from its Automation column; a tick changed in Excel wins on re-import);
+The workbook is the source of truth: each case gets a decision `auto` / `hybrid` / `manual` /
+`need_info` (seeded from its Automation column — Automated / Hybrid / Not Automated; a tick changed in Excel
+wins on re-import);
 anything the AI adds to a case's content is a `proposals` / `proposed_cases` entry the tester
 decides, and the plan cannot be approved while one is undecided or accepted but not yet written
-back with `write-changes`. Only `auto`/`partial` cases are generated (pytest) and run; results
+back with `write-changes`. Only `auto`/`hybrid` cases are generated (pytest) and run. A `hybrid` case's
+script checks the measurable part and saves evidence; its judged part is graded against the case's `rubric`
+(approved content) by the tester (`judge --pass|--fail`) or by the AI judge (`judgements.json`), which counts
+only after the tester's `judge --confirm` (records in `.approvals/judgements.json`, `wtt/judging.py`);
+`verdicts` combines it with pytest's junit XML and keeps the case `pending` (exit 3) until both halves pass.
+`hybrid` was `partial` before 0.10.0: `load_plan` reads the old name, and `hashed_automation` hashes `hybrid`
+under it (and `_content` leaves a missing `rubric` out) so older approvals and decisions hold. Results
 go back into the workbook's 1回目/2回目/3回目 round columns only after G4. Re-importing keeps the
 decisions of unchanged cases.
 

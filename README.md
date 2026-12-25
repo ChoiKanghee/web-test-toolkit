@@ -207,8 +207,9 @@ instead of steps 1–2. The **test-case-import** skill:
    workbook TC ID (`Document_TC001`) as the test ID everywhere;
 2. flags what blocks automation: missing required columns, unknown or not-ready test data, example values,
    expected results that cannot be measured, contradictions, dependencies between cases;
-3. records a decision per case, `auto` / `partial` / `manual` / `need_info`, with the reason, starting from
-   the workbook's **Automation** column where the tester already ticked one;
+3. records a decision per case, `auto` / `hybrid` / `manual` / `need_info`, with the reason, starting from
+   the workbook's **Automation** column where the tester already ticked one; a `hybrid` case also gets a
+   scoring rubric for the part a script cannot judge;
 4. when the tester asks, adds what the cases need to run, after looking at the live site: how to run each case
    (navigation, locators, data, fixtures), clearer content (a concrete expected result, a missing step) and the
    cases the workbook is missing. Content changes are proposals: the tester accepts or rejects each one, and
@@ -217,8 +218,11 @@ instead of steps 1–2. The **test-case-import** skill:
    `decide`, the command asks them to type a confirmation and records it in `.approvals/`), which stores a
    hash of the plan.
    Any later change makes the approval stale, and test generation does not start until `verify` passes;
-6. after approval, writes `Automated` / `Not Automated` into the Automation column and lists the Automated
-   cases for execution: only those are generated and run.
+6. after approval, writes `Automated` / `Hybrid` / `Not Automated` into the Automation column and lists the
+   Automated and Hybrid cases for execution: only those are generated and run;
+7. after the run, records the judged part of each hybrid case — the tester's verdict, or the AI judge's score
+   and reasoning against the rubric, which counts once the tester confirms it — and gives every hybrid case its
+   result: passed only when the script and the judged part both passed.
 
 ```bash
 python -m pip install -r plugins/web-test-toolkit/python/requirements.txt      # once
@@ -233,6 +237,10 @@ python plugins/web-test-toolkit/python/wtt_import.py verify  artifacts/Document/
 python plugins/web-test-toolkit/python/wtt_import.py write-automation artifacts/Document/test-plan.yaml TestCase_IT_updated.xlsx --in-place
 #      the Automation column filled (without --in-place: a new <name>_automation.xlsx)
 python plugins/web-test-toolkit/python/wtt_import.py select  artifacts/Document/test-plan.yaml --scope pending --format pytest-k
+#      run those with pytest --junitxml=artifacts/Document/results.xml
+python plugins/web-test-toolkit/python/wtt_import.py judge   artifacts/Document/test-plan.yaml Document_TC004 --pass      # tester types the count
+python plugins/web-test-toolkit/python/wtt_import.py judge   artifacts/Document/test-plan.yaml Document_TC005 --confirm   # accept the AI judge's verdict
+python plugins/web-test-toolkit/python/wtt_import.py verdicts artifacts/Document/test-plan.yaml   # exit 3 = a hybrid case still unjudged
 ```
 
 | What the AI adds | Where | Decided by |
@@ -245,10 +253,21 @@ The plan cannot be approved while a proposal is undecided or accepted but not ye
 source of truth, and an expected result the AI read off the site is labelled as such, because it shows what the
 site does, not what it must do.
 
-| Plan decision | Automation column | Generated and run |
-|---|---|---|
-| `auto`, `partial` | Automated | yes |
-| `manual`, `need_info` | Not Automated | no |
+| Plan decision | Automation column | Generated and run | Verdict from |
+|---|---|---|---|
+| `auto` | Automated | yes | the script |
+| `hybrid` | Hybrid | yes | the script for what it measures, plus a person or the AI judge (rubric, tester confirms) for the rest |
+| `manual`, `need_info` | Not Automated | no | — |
+
+A half-automated case is not automated, so `hybrid` (called `partial` before 0.10.0; old plans still load and
+keep their approval) is never written as Automated. Its script checks what can be measured (the chat opens, a
+reply arrives within 10 s, the reply holds a product link) and saves the evidence; the rest is graded against the
+case's `rubric`, which is approved with the plan, so the AI judge can never loosen it. The AI's verdict
+(`judgements.json`: verdict, score, reasoning, evidence) counts only once the tester confirms it with `judge
+--confirm` in a terminal; `verdicts` keeps a case whose judged part is missing, unconfirmed or older than the
+run at `pending`, never passed, and exits 3 — the same idea as a skipped P0 case making the quality gate
+BLOCKED. `write-automation` adds `Hybrid` to the column's typed-in drop-down list (the template's
+`Automated,Not Automated`) and reports one that takes its values from cells.
 
 A tick the tester changes in Excel overrides the plan decision on the next import (and the approval goes
 stale); a tick left as it was does not undo a later decision in the plan, which the review page then marks as

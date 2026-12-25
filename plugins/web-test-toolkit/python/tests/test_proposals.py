@@ -275,7 +275,7 @@ def test_write_case_changes(tmp_path):
                                 [added], {"Shop_TC001": "[AI] sửa Expected", "Shop_TC006": "[AI] case mới"})
     assert result == {"edited": [["Shop_TC001", "expected"], ["Shop_TC002", "priority"]],
                       "added": [["Shop_TC006", 13]], "beyond_template_rows": ["Shop_TC006"],
-                      "backup": None, "lost_on_save": []}
+                      "dropdown": None, "backup": None, "lost_on_save": []}
 
     sheet = load_workbook(out)[SHEET]
     assert sheet["G9"].value == "1. 12 products are shown."

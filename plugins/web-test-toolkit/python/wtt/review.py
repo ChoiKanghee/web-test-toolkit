@@ -3,8 +3,8 @@
 import yaml
 
 from wtt import proposals as P
-from wtt.plan import (AUTOMATED, AUTOMATION_VALUES, ERROR, INFO, NOT_AUTOMATED, WARNING, approval_blockers,
-                      approval_state, decision_mark)
+from wtt.plan import (AUTOMATION_VALUES, ERROR, INFO, MARK_TO_DECISION, WARNING, approval_blockers, approval_state,
+                      decision_mark)
 
 _SEVERITY_LABEL = {ERROR: "❌ Lỗi", WARNING: "⚠️ Cần xem", INFO: "ℹ️ Ghi chú"}
 _STATE_LABEL = {
@@ -18,7 +18,7 @@ _STATE_LABEL = {
 }
 _AUTOMATION_LABEL = {
     "auto": "auto — tự động hóa trọn vẹn",
-    "partial": "partial — tự động phần kiểm tra được, phần còn lại người duyệt",
+    "hybrid": "hybrid — script chạy phần đo được, phần còn lại người hoặc AI chấm theo rubric",
     "manual": "manual — chạy tay",
     "need_info": "need_info — cần bổ sung thông tin trước",
     "none": "chưa review",
@@ -158,11 +158,11 @@ def render_review(plan: dict, approval: tuple = None) -> str:
     ticks = summary.get("by_workbook_automation") or {}
     add("| Cột Automation trong workbook (lúc import) | Số case |")
     add("|---|---|")
-    for key, label in ((AUTOMATED, AUTOMATED), (NOT_AUTOMATED, NOT_AUTOMATED), ("none", "(trống)")):
+    for key, label in [(mark, mark) for mark in MARK_TO_DECISION] + [("none", "(trống)")]:
         if ticks.get(key):
             add(f"| {label} | {ticks[key]} |")
     for key, number in ticks.items():
-        if key not in (AUTOMATED, NOT_AUTOMATED, "none"):
+        if key not in (*MARK_TO_DECISION, "none"):
             add(f"| {_cell(key)} (giá trị lạ) | {number} |")
     add("")
     states = summary.get("by_execution_state") or {}
@@ -209,8 +209,9 @@ def render_review(plan: dict, approval: tuple = None) -> str:
     add("## Quyết định automation")
     add("")
     add("Cột **Workbook** là giá trị cột Automation lúc import; cột **Sẽ ghi** là giá trị `write-automation` ghi vào")
-    add("workbook sau khi duyệt (auto / partial → Automated, manual / need_info → Not Automated). Chỉ case Automated")
-    add("được sinh test và chạy ở bước execute.")
+    add("workbook sau khi duyệt (auto → Automated, hybrid → Hybrid, manual / need_info → Not Automated). Chỉ case")
+    add("Automated và Hybrid được sinh test và chạy ở bước execute; case Hybrid chỉ Passed khi cả phần script lẫn phần")
+    add("chấm (người, hoặc AI được tester xác nhận) đều đạt.")
     add("")
     add("| Case | Title | Priority | Workbook | Automation | Sẽ ghi | Lý do / ghi chú |")
     add("|---|---|---|---|---|---|---|")
@@ -222,6 +223,19 @@ def render_review(plan: dict, approval: tuple = None) -> str:
         add(f"| {case['id']} | {_cell(case.get('title'))} | {case.get('priority')} | {_cell(before)} | {automation} | "
             f"{tick}{changed} | {_cell(case.get('review'))} |")
     add("")
+
+    hybrid = [case for case in plan["test_cases"] if case.get("automation") == "hybrid"]
+    if hybrid:
+        add("## Hướng dẫn chấm điểm (case hybrid, duyệt cùng plan)")
+        add("")
+        add("Sau khi script chạy, phần chấm của case hybrid do tester ghi (`judge --pass|--fail`) hoặc AI chấm theo rubric")
+        add("dưới đây rồi tester xác nhận (`judge --confirm`). Rubric nằm trong nội dung được duyệt: AI không tự nới được.")
+        add("")
+        add("| Case | Script kiểm / người chấm | Rubric |")
+        add("|---|---|---|")
+        for case in hybrid:
+            add(f"| {case['id']} | {_cell(case.get('review'))} | {_execution_cell(case.get('rubric')) or '❌ chưa có'} |")
+        add("")
 
     dependencies = [case for case in plan["test_cases"] if case.get("depends_on")]
     if dependencies:
@@ -249,7 +263,7 @@ def render_review(plan: dict, approval: tuple = None) -> str:
         add("   `test-plan.yaml` nếu không đồng ý.")
         add("3. Khi đồng ý, tự chạy lệnh duyệt trong terminal (`approve`, gõ tên chức năng để xác nhận).")
         add("   Sửa plan sau khi duyệt sẽ làm mất hiệu lực bản duyệt.")
-        add("4. Sau khi duyệt, `write-automation` ghi dấu Automated / Not Automated vào cột Automation của workbook.")
+        add("4. Sau khi duyệt, `write-automation` ghi Automated / Hybrid / Not Automated vào cột Automation của workbook.")
         add("")
         if blockers:
             add(f"Còn {len(blockers)} điểm chặn duyệt:")

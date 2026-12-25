@@ -28,7 +28,7 @@ SOURCES = ("document", "site", "inference")
 STATUSES = ("proposed", "accepted", "rejected")
 EXECUTION_KEYS = ("navigation", "locators", "data", "fixtures", "checks", "notes")
 NEW_CASE_FIELDS = ("id", "category", "title", "preconditions", "steps", "test_data", "expected", "priority",
-                   "automation", "review", "execution", "reason", "source", "evidence", "status")
+                   "automation", "review", "execution", "rubric", "reason", "source", "evidence", "status")
 
 FIELD_LABELS = {
     "title": "Title", "category": "Category", "preconditions": "Pre-condition", "steps": "Steps",
@@ -326,7 +326,7 @@ def carry_over(new_plan: dict, old_plan: Optional[dict]) -> list:
       may have changed that cell since); otherwise (the original workbook imported again, not the written one)
       it stays, and blockers() asks for the written file. A written proposed case goes the same way.
     - Proposed cases stay unless the workbook now has that id. A proposed case that was written and
-      is now in the workbook passes its automation decision, review and execution to the imported case.
+      is now in the workbook passes its automation decision, review, execution and rubric to the imported case.
     Returns the ids of imported cases that came from a proposed case.
     """
     if not old_plan:
@@ -356,8 +356,9 @@ def carry_over(new_plan: dict, old_plan: Optional[dict]) -> list:
             if case.get("automation") is None:
                 case["automation"] = proposed.get("automation")
                 case["review"] = proposed.get("review")
-            if proposed.get("execution") is not None:
-                case["execution"] = proposed["execution"]
+            for name in ("execution", "rubric"):
+                if proposed.get(name) is not None:
+                    case[name] = proposed[name]
             landed.append(case["id"])
     existing = {case["id"] for case in new_plan["test_cases"]}
     remaining = [proposal for proposal in old_new.values()
