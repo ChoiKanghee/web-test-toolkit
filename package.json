@@ -1,6 +1,6 @@
 {
   "name": "web-test-toolkit",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Development workspace for the web-test-toolkit Claude Code plugin (plugins/web-test-toolkit/). Testers install the plugin; this package.json only serves unit tests and local runs.",
   "license": "MIT",
   "type": "module",

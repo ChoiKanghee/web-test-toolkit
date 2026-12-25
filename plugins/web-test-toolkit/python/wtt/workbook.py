@@ -291,11 +291,36 @@ def read_workbook(path: Path, sheets: Optional[list] = None) -> RawWorkbook:
 
 # ========= Write: the Automation column only =========
 
-AUTOMATION_CHOICES = ("Automated", "Not Automated")
+AUTOMATION_CHOICES = ("Automated", "Hybrid", "Not Automated")
 
 
-def _has_validation(ws: Worksheet, cell_ref: str) -> bool:
-    return any(cell_ref in validation.sqref for validation in ws.data_validations.dataValidation)
+def _validation_at(ws: Worksheet, cell_ref: str):
+    return next((validation for validation in ws.data_validations.dataValidation if cell_ref in validation.sqref), None)
+
+
+def _ensure_choices(ws: Worksheet, column_letter: str, first_row: int) -> Optional[str]:
+    """Give the Automation column a drop-down holding every choice. Returns what the tester must fix by hand.
+
+    No drop-down: one is added. A typed-in list (the template's "Automated,Not Automated"): the missing choices
+    are added, the team's other values kept. A list taken from cells or a name: left alone and reported.
+    """
+    validation = _validation_at(ws, f"{column_letter}{first_row}")
+    if validation is None:
+        last_row = max([first_row, ws.max_row] + [
+            cell_range.max_row for item in ws.data_validations.dataValidation for cell_range in item.sqref.ranges])
+        validation = DataValidation(type="list", formula1='"' + ",".join(AUTOMATION_CHOICES) + '"', allow_blank=True)
+        validation.add(f"{column_letter}{first_row}:{column_letter}{last_row}")
+        ws.add_data_validation(validation)
+        return None
+    formula = validation.formula1 or ""
+    if validation.type != "list" or not formula.startswith('"'):
+        return (f"Drop-down của cột Automation lấy giá trị từ {formula or validation.type}: thêm "
+                f"{' / '.join(AUTOMATION_CHOICES)} vào danh sách đó bằng tay.")
+    items = [item.strip() for item in formula.strip('"').split(",") if item.strip()]
+    missing = [choice for choice in AUTOMATION_CHOICES if choice not in items]
+    if missing:
+        validation.formula1 = '"' + ",".join(items + missing) + '"'
+    return None
 
 
 def _load_for_writing(path: Path):
@@ -358,11 +383,12 @@ def _save(workbook, path: Path, out_path: Path) -> dict:
 
 
 def write_automation_marks(path: Path, out_path: Path, sheet_name: str, marks: dict) -> dict:
-    """Write Automated / Not Automated into the sheet's Automation column, by TC ID.
+    """Write Automated / Hybrid / Not Automated into the sheet's Automation column, by TC ID.
 
-    marks: {test_id: "Automated" | "Not Automated"}. Every other cell is left as it is, formulas
-    included. When the column has no drop-down yet, one is added with the two values.
-    Returns {"written": [...], "unchanged": [...], "missing": [...]} (lists of test ids).
+    marks: {test_id: one of AUTOMATION_CHOICES}. Every other cell is left as it is, formulas included. The
+    column's drop-down gets every choice (_ensure_choices).
+    Returns {"written": [...], "unchanged": [...], "missing": [...]} (lists of test ids) and "dropdown": None,
+    or what the tester must change in the drop-down by hand.
     """
     workbook = _load_for_writing(path)
     if sheet_name not in workbook.sheetnames:
@@ -402,12 +428,7 @@ def write_automation_marks(path: Path, out_path: Path, sheet_name: str, marks: d
             result["written"].append(case_id)
 
     letter = ws.cell(row=layout.first_data_row, column=mark_column).column_letter
-    if not _has_validation(ws, f"{letter}{layout.first_data_row}"):
-        last_row = max([layout.first_data_row, ws.max_row] + [
-            cell_range.max_row for validation in ws.data_validations.dataValidation for cell_range in validation.sqref.ranges])
-        validation = DataValidation(type="list", formula1='"' + ",".join(AUTOMATION_CHOICES) + '"', allow_blank=True)
-        validation.add(f"{letter}{layout.first_data_row}:{letter}{last_row}")
-        ws.add_data_validation(validation)
+    result["dropdown"] = _ensure_choices(ws, letter, layout.first_data_row)
 
     result.update(_save(workbook, path, out_path))
     return result
@@ -564,6 +585,12 @@ def write_case_changes(path: Path, out_path: Path, sheet_name: str, edits: list,
         current = ws.row_dimensions[row].height
         if current is None or current < needed:
             ws.row_dimensions[row].height = needed
+
+    # A new case ticked Hybrid: the template's two-value drop-down would call the cell invalid.
+    result["dropdown"] = None
+    if any(case.get("automation_mark") == "Hybrid" for case in new_cases):
+        letter = ws.cell(row=layout.first_data_row, column=columns["automation_mark"]).column_letter
+        result["dropdown"] = _ensure_choices(ws, letter, layout.first_data_row)
 
     result.update(_save(workbook, path, out_path))
     return result

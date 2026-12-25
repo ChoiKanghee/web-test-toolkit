@@ -20,13 +20,16 @@ from wtt.workbook import RawSheet, RawWorkbook
 SCHEMA_VERSION = 1
 
 PRIORITIES = ("high", "medium", "low")
-AUTOMATION_VALUES = ("auto", "partial", "manual", "need_info")
-RUNNABLE = ("auto", "partial")
+AUTOMATION_VALUES = ("auto", "hybrid", "manual", "need_info")
+RUNNABLE = ("auto", "hybrid")
+# Before 0.10.0 'hybrid' was called 'partial': load_plan() reads the old name as the new one.
+LEGACY_AUTOMATION = {"partial": "hybrid"}
 
 # The workbook's Automation column is the tick the team sees; the plan keeps the finer decision.
-# auto / partial -> Automated (a script runs it); manual / need_info -> Not Automated.
-AUTOMATED, NOT_AUTOMATED = "Automated", "Not Automated"
-MARK_TO_DECISION = {AUTOMATED: "auto", NOT_AUTOMATED: "manual"}
+# auto -> Automated (a script decides the verdict); hybrid -> Hybrid (a script runs it, a person or an
+# AI judge grades the rest against the case's rubric); manual / need_info -> Not Automated.
+AUTOMATED, HYBRID, NOT_AUTOMATED = "Automated", "Hybrid", "Not Automated"
+MARK_TO_DECISION = {AUTOMATED: "auto", HYBRID: "hybrid", NOT_AUTOMATED: "manual"}
 TEMPLATE_STATUSES = ("Passed", "Failed", "Blocked", "In progress", "Todo", "N/A")
 
 # At least three digits: the template counts _TC001.., and the 1000th case is _TC1000.
@@ -92,17 +95,19 @@ _ID_LIKE = re.compile(r"(?<![\w-])((?:[A-Z]{2,}|Q)(?:-[A-Z0-9]+)*-?\d+[A-Z0-9-]*
 
 
 def normalize_mark(text: Optional[str]) -> Optional[str]:
-    """'automated' -> 'Automated', 'not  automated' -> 'Not Automated'; other text is returned as is."""
+    """'automated' -> 'Automated', 'not  automated' -> 'Not Automated', 'HYBRID' -> 'Hybrid'; other text as is."""
     if not text:
         return None
     key = " ".join(text.replace("-", " ").split()).lower()
-    return {"automated": AUTOMATED, "not automated": NOT_AUTOMATED}.get(key, text)
+    return {"automated": AUTOMATED, "hybrid": HYBRID, "not automated": NOT_AUTOMATED}.get(key, text)
 
 
 def decision_mark(automation: Optional[str]) -> Optional[str]:
     """The workbook tick for a plan decision (None while undecided)."""
-    if automation in RUNNABLE:
+    if automation == "auto":
         return AUTOMATED
+    if automation == "hybrid":
+        return HYBRID
     if automation in ("manual", "need_info"):
         return NOT_AUTOMATED
     return None
@@ -352,7 +357,7 @@ def analyse(plan: dict) -> dict:
         mark = case.get("workbook_automation")
         if mark and mark not in MARK_TO_DECISION:
             issues.append(_issue(WARNING, "workbook_automation_value",
-                                 f"Cột Automation ghi '{mark}', không phải {AUTOMATED} / {NOT_AUTOMATED}: bỏ qua giá trị này."))
+                                 f"Cột Automation ghi '{mark}', không phải {' / '.join(MARK_TO_DECISION)}: bỏ qua giá trị này."))
         elif mark and decision_mark(case.get("automation")) not in (None, mark):
             issues.append(_issue(WARNING, "workbook_automation_differs",
                                  f"Cột Automation trong workbook ghi '{mark}' nhưng plan quyết định "
@@ -408,8 +413,8 @@ def apply_workbook_marks(plan: dict, old_plan: Optional[dict] = None) -> list:
     and the plan decision does not already agree with it. A tick that has not changed since the last
     import does not undo a later decision in the plan, and does not fill in a decision that a content
     change reset: the case is flagged instead (workbook_automation_differs) or must be reviewed again.
-    auto / partial agree with Automated, manual / need_info with Not Automated, so a finer decision
-    is kept. Returns the ids whose decision the tick set.
+    manual / need_info both agree with Not Automated, so the finer decision is kept.
+    Returns the ids whose decision the tick set.
     """
     old_cases = {case.get("id"): case for case in (old_plan or {}).get("test_cases") or []}
     applied = []
@@ -442,7 +447,7 @@ REVIEW_FIELDS = ("automation", "review", "execution")
 
 
 def merge_review(new_plan: dict, old_plan: Optional[dict]) -> list:
-    """Copy automation / review / execution from the previous plan into a re-imported plan.
+    """Copy automation / review / execution / rubric from the previous plan into a re-imported plan.
 
     Unchanged cases keep their decisions. Changed cases keep the review text but their
     automation decision is reset, so the plan cannot be approved until they are reviewed again.
@@ -458,6 +463,8 @@ def merge_review(new_plan: dict, old_plan: Optional[dict]) -> list:
             continue
         for name in REVIEW_FIELDS:
             case[name] = old.get(name)
+        if old.get("rubric") is not None:
+            case["rubric"] = old["rubric"]
         if _content(case) != _content(old):
             changed.append(case["id"])
             case["automation"] = None
@@ -467,11 +474,20 @@ def merge_review(new_plan: dict, old_plan: Optional[dict]) -> list:
 # ========= Approval gate =========
 
 _CONTENT_FIELDS = ("id", "category", "title", "priority", "preconditions", "steps", "test_data", "expected",
-                   "automation", "review", "execution", "depends_on")
+                   "automation", "review", "execution", "depends_on", "rubric")
+
+
+def hashed_automation(automation):
+    """The decision as hashes see it: 'hybrid' under its pre-0.10.0 name, so approvals and decisions made then hold."""
+    return "partial" if automation == "hybrid" else automation
 
 
 def _content(case: dict) -> dict:
-    return {name: case.get(name) for name in _CONTENT_FIELDS}
+    content = {name: case.get(name) for name in _CONTENT_FIELDS}
+    content["automation"] = hashed_automation(content["automation"])
+    if content["rubric"] is None:
+        del content["rubric"]  # added in 0.10.0: a plan without one keeps the hash it was approved with
+    return content
 
 
 def content_hash(plan: dict) -> str:
@@ -495,12 +511,14 @@ def approval_blockers(plan: dict) -> list:
         if automation not in AUTOMATION_VALUES:
             blockers.append(f"{case['id']}: automation '{automation}' không hợp lệ.")
             continue
-        if automation in ("auto", "partial"):
+        if automation in RUNNABLE:
             errors = [issue["message"] for issue in case["issues"] if issue["severity"] == ERROR]
             if errors:
                 blockers.append(f"{case['id']} ({automation}) còn lỗi: {' '.join(errors)}")
-        if automation in ("partial", "manual", "need_info") and not case.get("review"):
+        if automation in ("hybrid", "manual", "need_info") and not case.get("review"):
             blockers.append(f"{case['id']} ({automation}): cần ghi lý do vào 'review'.")
+        if automation == "hybrid" and not case.get("rubric"):
+            blockers.append(f"{case['id']} (hybrid): cần 'rubric' — hướng dẫn chấm điểm phần do người / AI chấm.")
     from wtt import proposals as _proposals
     blockers.extend(_proposals.blockers(plan))
     return blockers
@@ -516,7 +534,7 @@ EXECUTION_SCOPES = ("all", "pending", "retest")
 
 
 def execution_cases(plan: dict, scope: str = "all") -> list:
-    """Cases the executor runs: decision auto / partial (ticked Automated), filtered by scope.
+    """Cases the executor runs: decision auto / hybrid (ticked Automated / Hybrid), filtered by scope.
 
     all      every automated case (regression run)
     pending  automated cases still without a final result in the workbook: not run, in progress, retest
@@ -578,8 +596,9 @@ _Dumper.add_representer(str, _str_representer)
 def save_plan(plan: dict, path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     header = (
-        "# web-test-toolkit test plan. Review fields per case: automation (auto | partial | manual | need_info),\n"
-        "# review (reason / notes) and execution (how to run it). AI proposals: 'proposals' per case (edits) and\n"
+        "# web-test-toolkit test plan. Review fields per case: automation (auto | hybrid | manual | need_info),\n"
+        "# review (reason / notes), execution (how to run it) and, for hybrid, rubric (how the judged part is\n"
+        "# graded). AI proposals: 'proposals' per case (edits) and\n"
         "# 'proposed_cases' (new cases); their status changes only through 'decide'. 'workbook_automation' is the\n"
         "# workbook's Automation column as imported; 'issues' and 'summary' are recomputed by the tool.\n"
     )
@@ -593,4 +612,7 @@ def load_plan(path: Path) -> dict:
         plan = yaml.safe_load(file)
     if not isinstance(plan, dict) or plan.get("schema_version") != SCHEMA_VERSION:
         raise ValueError(f"{path}: not a web-test-toolkit test plan (schema_version {SCHEMA_VERSION}).")
+    for case in (plan.get("test_cases") or []) + (plan.get("proposed_cases") or []):
+        if isinstance(case, dict) and case.get("automation") in LEGACY_AUTOMATION:
+            case["automation"] = LEGACY_AUTOMATION[case["automation"]]
     return plan

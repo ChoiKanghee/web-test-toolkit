@@ -108,27 +108,31 @@ def test_id_rules(tmp_path):
 
 def decide(plan, **decisions):
     for case in plan["test_cases"]:
-        automation, review = decisions.get(case["id"], ("auto", None))
+        automation, review, *rubric = decisions.get(case["id"], ("auto", None))
         case["automation"], case["review"] = automation, review
+        if rubric:
+            case["rubric"] = rubric[0]
 
 
 def test_approval_blockers(plan):
     blockers = P.approval_blockers(plan)
     assert len(blockers) == 4 and all("chưa có quyết định automation" in item for item in blockers)
 
-    decide(plan, Shop_TC004=("partial", None), Shop_TC005=("auto", None))
+    decide(plan, Shop_TC004=("hybrid", None), Shop_TC005=("auto", None))
     P.analyse(plan)
     blockers = P.approval_blockers(plan)
-    assert any(item.startswith("Shop_TC004 (partial): cần ghi lý do") for item in blockers)
+    assert any(item.startswith("Shop_TC004 (hybrid): cần ghi lý do") for item in blockers)
+    assert any(item.startswith("Shop_TC004 (hybrid): cần 'rubric'") for item in blockers)
     assert any(item.startswith("Shop_TC005 (auto) còn lỗi") for item in blockers)
 
-    decide(plan, Shop_TC004=("partial", "header checked by screenshot"), Shop_TC005=("need_info", "no steps"))
+    decide(plan, Shop_TC004=("hybrid", "header checked by screenshot", "Header matches mockup v3: logo, menu, search."),
+           Shop_TC005=("need_info", "no steps"))
     P.analyse(plan)
     assert P.approval_blockers(plan) == []
 
 
 def test_approve_and_detect_changes(plan):
-    decide(plan, Shop_TC004=("partial", "screenshot"), Shop_TC005=("manual", "no steps"))
+    decide(plan, Shop_TC004=("hybrid", "screenshot", "Looks like mockup v3."), Shop_TC005=("manual", "no steps"))
     with pytest.raises(ValueError, match="người duyệt"):
         P.approve(plan, " ")
     P.approve(plan, "NCM", at="2026-10-11T10:00:00+07:00")
@@ -153,7 +157,7 @@ def test_issues_and_summary_do_not_affect_hash(plan):
 
 
 def test_merge_review(plan, workbook_path, tmp_path):
-    decide(plan, Shop_TC004=("partial", "screenshot"), Shop_TC005=("manual", "no steps"))
+    decide(plan, Shop_TC004=("hybrid", "screenshot", "Looks like mockup v3."), Shop_TC005=("manual", "no steps"))
     edited = list(CASES)
     edited[0] = edited[0][:6] + ("1. 12 products are shown.",) + edited[0][7:]
     raw = read_workbook(build_workbook(tmp_path / "edited.xlsx", edited))
@@ -164,7 +168,9 @@ def test_merge_review(plan, workbook_path, tmp_path):
     cases = cases_by_id(new_plan)
     assert changed == ["Shop_TC001"]
     assert cases["Shop_TC001"]["automation"] is None
-    assert (cases["Shop_TC004"]["automation"], cases["Shop_TC004"]["review"]) == ("partial", "screenshot")
+    assert (cases["Shop_TC004"]["automation"], cases["Shop_TC004"]["review"]) == ("hybrid", "screenshot")
+    assert cases["Shop_TC004"]["rubric"] == "Looks like mockup v3."
+    assert "rubric" not in cases["Shop_TC005"], "no rubric: the key stays out of the plan"
 
 
 def test_save_and_load_roundtrip(plan, tmp_path):

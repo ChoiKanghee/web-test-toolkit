@@ -132,6 +132,8 @@ def plan_state(plan_path: Path, plan: dict) -> tuple:
 
 def fingerprint(kind: str, case: Optional[dict], proposal: dict) -> str:
     content = {name: proposal.get(name) for name in FINGERPRINT_FIELDS[kind]}
+    if "automation" in content:
+        content["automation"] = P.hashed_automation(content["automation"])
     if kind == "edit":
         content["value"] = R.normalized(proposal.get("field"), proposal.get("value"))
         # The same edit proposed for two cases is two decisions: one must never decide the other.

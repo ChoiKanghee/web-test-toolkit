@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 from openpyxl import load_workbook
+from openpyxl.worksheet.datavalidation import DataValidation
 
 from conftest import AUTOMATION_COLUMN, CASES, build_workbook, needs_pty, run_cli_tty
 from wtt import plan as P
@@ -76,14 +77,15 @@ def test_older_template_without_the_column_still_imports(tmp_path):
 
 @pytest.mark.parametrize("text, expected", [
     ("Automated", "Automated"), ("automated", "Automated"), ("Not Automated", "Not Automated"),
-    ("not  automated", "Not Automated"), ("Not-Automated", "Not Automated"), (None, None), ("", None), ("Yes", "Yes"),
+    ("not  automated", "Not Automated"), ("Not-Automated", "Not Automated"), ("hybrid", "Hybrid"), (" HYBRID ", "Hybrid"),
+    (None, None), ("", None), ("Yes", "Yes"),
 ])
 def test_normalize_mark(text, expected):
     assert P.normalize_mark(text) == expected
 
 
 @pytest.mark.parametrize("decision, mark", [
-    ("auto", "Automated"), ("partial", "Automated"), ("manual", "Not Automated"), ("need_info", "Not Automated"), (None, None),
+    ("auto", "Automated"), ("hybrid", "Hybrid"), ("manual", "Not Automated"), ("need_info", "Not Automated"), (None, None),
 ])
 def test_decision_mark(decision, mark):
     assert P.decision_mark(decision) == mark
@@ -123,13 +125,48 @@ def test_plan_decision_that_differs_from_the_tick_is_flagged(tmp_path):
     assert "| Shop_TC001 | List shows products | high | Automated | need_info | Not Automated ✏️ |" in page
 
 
-def test_partial_agrees_with_automated(tmp_path):
+def test_hybrid_is_not_automated(tmp_path):
     plan = build(tmp_path / "w.xlsx")
     P.apply_workbook_marks(plan)
     case = by_id(plan)["Shop_TC001"]
-    case["automation"], case["review"] = "partial", "Sort order checked, look by screenshot."
+    case["automation"], case["review"] = "hybrid", "Sort order checked, look by screenshot."
     P.analyse(plan)
-    assert "workbook_automation_differs" not in codes(case)
+    message = [issue for issue in case["issues"] if issue["code"] == "workbook_automation_differs"][0]["message"]
+    assert "'Automated'" in message and "'Hybrid'" in message
+
+
+def test_hybrid_tick_sets_hybrid(tmp_path):
+    cases = list(CASES)
+    cases[1] = with_mark(cases[1], "Hybrid")
+    plan = build(tmp_path / "w.xlsx", cases)
+    assert "Shop_TC002" in P.apply_workbook_marks(plan)
+    assert by_id(plan)["Shop_TC002"]["automation"] == "hybrid"
+    P.analyse(plan)
+    assert not codes(by_id(plan)["Shop_TC002"]) & {"workbook_automation_value", "workbook_automation_differs"}
+    assert "| Hybrid | 1 |" in render_review(plan)
+
+
+def test_plan_from_before_hybrid_still_loads_and_stays_approved(tmp_path):
+    """0.9.x wrote 'partial' and hashed cases without a rubric: such a plan loads as hybrid, approval intact."""
+    plan = build(tmp_path / "w.xlsx")
+    for case in plan["test_cases"]:
+        case["automation"], case["review"] = ("partial", "Toast checked; layout by eye.") \
+            if case["id"] == "Shop_TC002" else ("auto", None)
+    old_fields = ("id", "category", "title", "priority", "preconditions", "steps", "test_data", "expected",
+                  "automation", "review", "execution", "depends_on")
+    payload = {"function": plan.get("function"), "test_data": plan.get("test_data"),
+               "test_cases": [{name: case.get(name) for name in old_fields} for case in plan["test_cases"]]}
+    old_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                                         separators=(",", ":")).encode("utf-8")).hexdigest()
+    plan["approval"] = {"by": "NCM", "at": "2026-10-13T10:00:00+07:00", "sha256": old_hash}
+    path = tmp_path / "test-plan.yaml"
+    path.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+    loaded = P.load_plan(path)
+    assert by_id(loaded)["Shop_TC002"]["automation"] == "hybrid"
+    assert P.approval_state(loaded)[0] == "approved"
+    assert P.workbook_marks(loaded)["Shop_TC002"] == "Hybrid"
+    assert [case["id"] for case in P.execution_cases(loaded)] == [case["id"] for case in loaded["test_cases"]]
 
 
 # ---------- re-import ----------
@@ -196,7 +233,7 @@ def test_new_case_with_a_tick_takes_it(tmp_path):
 
 def test_execution_cases(tmp_path):
     plan = build(tmp_path / "w.xlsx")
-    decisions = {"Shop_TC001": "auto", "Shop_TC002": "partial", "Shop_TC004": "auto", "Shop_TC005": "need_info"}
+    decisions = {"Shop_TC001": "auto", "Shop_TC002": "hybrid", "Shop_TC004": "auto", "Shop_TC005": "need_info"}
     for case in plan["test_cases"]:
         case["automation"] = decisions[case["id"]]
     # TC001 Passed, TC002 Failed -> Passed, TC004 Failed (retest), TC005 not run
@@ -209,11 +246,11 @@ def test_execution_cases(tmp_path):
 
 def test_workbook_marks(tmp_path):
     plan = build(tmp_path / "w.xlsx")
-    decisions = {"Shop_TC001": "partial", "Shop_TC002": None, "Shop_TC004": "need_info", "Shop_TC005": "manual"}
+    decisions = {"Shop_TC001": "hybrid", "Shop_TC002": None, "Shop_TC004": "need_info", "Shop_TC005": "auto"}
     for case in plan["test_cases"]:
         case["automation"] = decisions[case["id"]]
-    assert P.workbook_marks(plan) == {"Shop_TC001": "Automated", "Shop_TC004": "Not Automated",
-                                      "Shop_TC005": "Not Automated"}
+    assert P.workbook_marks(plan) == {"Shop_TC001": "Hybrid", "Shop_TC004": "Not Automated",
+                                      "Shop_TC005": "Automated"}
 
 
 # ---------- writing the column ----------
@@ -222,20 +259,46 @@ def test_write_marks_touches_only_the_automation_column(tmp_path):
     source = build_workbook(tmp_path / "w.xlsx")
     out = tmp_path / "out.xlsx"
     result = write_automation_marks(source, out, "001-SHP_Shop", {
-        "Shop_TC001": "Automated", "Shop_TC002": "Not Automated", "Shop_TC009": "Automated"})
+        "Shop_TC001": "Automated", "Shop_TC002": "Hybrid", "Shop_TC009": "Automated"})
     assert result == {"written": ["Shop_TC002"], "unchanged": ["Shop_TC001"], "missing": ["Shop_TC009"],
-                      "backup": None, "lost_on_save": []}
+                      "dropdown": None, "backup": None, "lost_on_save": []}
 
     before = load_workbook(source)["001-SHP_Shop"]
     after = load_workbook(out)["001-SHP_Shop"]
-    assert after[f"{AUTOMATION_COLUMN}10"].value == "Not Automated"
+    assert after[f"{AUTOMATION_COLUMN}10"].value == "Hybrid"
     for row in after.iter_rows(min_row=1, max_row=after.max_row):
         for cell in row:
             if cell.column_letter != AUTOMATION_COLUMN or cell.row < 9:
                 assert cell.value == before[cell.coordinate].value, cell.coordinate
     assert after["L9"].value.startswith("=IF($A9")
     validations = [v for v in after.data_validations.dataValidation if f"{AUTOMATION_COLUMN}9" in v.sqref]
-    assert validations and validations[0].formula1 == '"Automated,Not Automated"'
+    assert validations and validations[0].formula1 == '"Automated,Hybrid,Not Automated"'
+
+
+def _with_drop_down(path, formula):
+    workbook = load_workbook(path)
+    validation = DataValidation(type="list", formula1=formula, allow_blank=True)
+    validation.add(f"{AUTOMATION_COLUMN}9:{AUTOMATION_COLUMN}100")
+    workbook["001-SHP_Shop"].add_data_validation(validation)
+    workbook.save(path)
+    return path
+
+
+def test_write_marks_extends_the_template_drop_down(tmp_path):
+    source = _with_drop_down(build_workbook(tmp_path / "w.xlsx"), '"Automated,Not Automated,N/A"')
+    result = write_automation_marks(source, tmp_path / "out.xlsx", "001-SHP_Shop", {"Shop_TC002": "Hybrid"})
+    assert result["dropdown"] is None
+    sheet = load_workbook(tmp_path / "out.xlsx")["001-SHP_Shop"]
+    validations = [v for v in sheet.data_validations.dataValidation if f"{AUTOMATION_COLUMN}9" in v.sqref]
+    assert [v.formula1 for v in validations] == ['"Automated,Not Automated,N/A,Hybrid"'], "the team's values kept"
+
+
+def test_write_marks_reports_a_drop_down_it_cannot_extend(tmp_path):
+    source = _with_drop_down(build_workbook(tmp_path / "w.xlsx"), "TestData!$A$1:$A$2")
+    result = write_automation_marks(source, tmp_path / "out.xlsx", "001-SHP_Shop", {"Shop_TC002": "Hybrid"})
+    assert "TestData!$A$1:$A$2" in result["dropdown"] and "Hybrid" in result["dropdown"]
+    sheet = load_workbook(tmp_path / "out.xlsx")["001-SHP_Shop"]
+    assert sheet[f"{AUTOMATION_COLUMN}10"].value == "Hybrid"
 
 
 def test_write_marks_keeps_an_existing_drop_down(tmp_path):
@@ -261,6 +324,10 @@ def test_write_marks_rejects_other_values(tmp_path):
 
 # ---------- CLI ----------
 
+HYBRID_TC002 = ("hybrid", "Script: toast shown. Person / AI: the toast wording is polite and names the limit.",
+                "Pass when the toast names the 5 MB limit and tells the user what to do; fail on a raw error code.")
+
+
 def run_cli(*args, cwd):
     return subprocess.run([sys.executable, str(CLI), *args], cwd=cwd, capture_output=True, text=True, timeout=60)
 
@@ -268,8 +335,10 @@ def run_cli(*args, cwd):
 def approve_all(plan_path, cwd, decisions):
     data = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
     for case in data["test_cases"]:
-        automation, review = decisions.get(case["id"], (case["automation"] or "auto", case["review"]))
+        automation, review, *rubric = decisions.get(case["id"], (case["automation"] or "auto", case["review"]))
         case["automation"], case["review"] = automation, review
+        if rubric:
+            case["rubric"] = rubric[0]
     plan_path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
     assert run_cli("check", str(plan_path), cwd=cwd).returncode == 0
     approved = run_cli_tty("approve", str(plan_path), "--by", "NCM", cwd=cwd, answer="Shop")
@@ -289,25 +358,24 @@ def test_cli_import_write_select(tmp_path):
         refused = run_cli(*command, cwd=work)
         assert refused.returncode == 3 and "chưa được duyệt" in refused.stderr
 
-    approve_all(plan_path, work, {"Shop_TC002": ("partial", "Toast text checked; layout by screenshot."),
-                                  "Shop_TC005": ("need_info", "No steps.")})
+    approve_all(plan_path, work, {"Shop_TC002": HYBRID_TC002, "Shop_TC005": ("need_info", "No steps.")})
 
     written = run_cli("write-automation", str(plan_path), str(workbook), cwd=work)
     assert written.returncode == 0, written.stderr
     result = json.loads(written.stdout)
     assert result["workbook"].endswith("cases_automation.xlsx")
     assert result["written"] == ["Shop_TC002", "Shop_TC005"]
-    assert (result["automated"], result["not_automated"]) == (2, 2)
+    assert (result["automated"], result["hybrid"], result["not_automated"]) == (1, 1, 2)
     out = load_workbook(work / "cases_automation.xlsx")["001-SHP_Shop"]
     assert [out[f"{AUTOMATION_COLUMN}{row}"].value for row in range(9, 13)] == [
-        "Automated", "Automated", "Not Automated", "Not Automated"]
+        "Automated", "Hybrid", "Not Automated", "Not Automated"]
     assert load_workbook(workbook)["001-SHP_Shop"][f"{AUTOMATION_COLUMN}10"].value is None, "input left as it was"
 
     assert run_cli("select", str(plan_path), cwd=work).stdout.split() == ["Shop_TC001", "Shop_TC002"]
     assert run_cli("select", str(plan_path), "--format", "pytest-k", cwd=work).stdout.strip() == "Shop_TC001 or Shop_TC002"
     rows = json.loads(run_cli("select", str(plan_path), "--format", "json", cwd=work).stdout)
     assert [(row["id"], row["automation"], row["state"]) for row in rows] == [
-        ("Shop_TC001", "auto", "passed"), ("Shop_TC002", "partial", "passed")]
+        ("Shop_TC001", "auto", "passed"), ("Shop_TC002", "hybrid", "passed")]
     empty = run_cli("select", str(plan_path), "--scope", "retest", cwd=work)
     assert empty.returncode == 1 and empty.stdout.strip() == "" and "Không có case Automated" in empty.stderr
     empty_k = run_cli("select", str(plan_path), "--scope", "retest", "--format", "pytest-k", cwd=work)
@@ -317,7 +385,7 @@ def test_cli_import_write_select(tmp_path):
     again = json.loads(run_cli("import", str(work / "cases_automation.xlsx"), cwd=work).stdout)[0]
     assert again["automation_from_workbook"] == [] and again["changed_since_last_import"] == []
     assert again["approval"]["state"] == "approved"
-    assert again["summary"]["by_workbook_automation"] == {"Automated": 2, "Not Automated": 2}
+    assert again["summary"]["by_workbook_automation"] == {"Automated": 1, "Hybrid": 1, "Not Automated": 2}
     assert again["summary"]["issues"]["warning"] == imported["summary"]["issues"]["warning"]
 
 
