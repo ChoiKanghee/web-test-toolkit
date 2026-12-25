@@ -17,7 +17,8 @@
 //         skipped record should always carry one; it is printed in the gate report.
 //   artifacts/<host>/requirements.md, test-plan.md (REQ ↔ TC links), runs/*.json (history)
 //   `anomaly` annotations of passed Playwright tests (tests/fixtures.mjs: page errors, console
-//     errors, 5xx) and durations far from a TC's normal: listed as "Dấu hiệu lạ", never scored
+//     errors, 5xx) and durations far from a TC's normal: listed as "Dấu hiệu lạ", never scored.
+//     One row per distinct message with the TCs that hit it; 5xx/JS errors first, then the rarest.
 // Writes:
 //   artifacts/<host>/quality-gate.md     (approval line reset to "Chờ duyệt" on every run)
 //   artifacts/<host>/runs/<runId>.json   (this run; reporting the same run again overwrites it)
@@ -208,16 +209,42 @@ const oneLine = (text) => {
   return flat.length > 160 ? `${flat.slice(0, 159)}…` : flat;
 };
 const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
-const SHOWN = 3;
+const byTc = (a, b) => a.prio.localeCompare(b.prio) || a.tc.localeCompare(b.tc, 'en', { numeric: true });
+// One row per distinct message, not per TC: a known error that every test hits (a guest
+// calling /users/me → 401) would otherwise bury the one TypeError or 5xx that matters.
+const pagePassed = rows.filter((r) => r.ok && r.tool === 'PW');
+const groups = new Map();
+for (const r of pagePassed) {
+  for (const message of new Set((r.anomalies ?? []).map(oneLine))) {
+    if (!groups.has(message)) groups.set(message, []);
+    groups.get(message).push({ tc: r.tc, prio: r.prio });
+  }
+}
+// "Repeated" = more than half of the passed Playwright tests (and at least 3): site-wide noise.
+const isRepeated = (n) => n >= 3 && n * 2 > pagePassed.length;
+const SEVERE = [
+  [/^HTTP 5\d\d\b/, 'Server trả lỗi 5xx khi test vẫn pass'],
+  [/^pageerror:|\b(?:Type|Reference|Range|Syntax)Error\b/, 'Lỗi JavaScript khi test vẫn pass'],
+];
 const anomalies = [
-  ...rows.filter((r) => r.ok && r.anomalies?.length).map((r) => ({
-    tc: r.tc, prio: r.prio, sign: 'Lỗi trên trang khi test vẫn pass',
-    now: [...r.anomalies.slice(0, SHOWN).map(oneLine), r.anomalies.length > SHOWN && `+${r.anomalies.length - SHOWN} lỗi khác`].filter(Boolean),
-    normal: 'không có lỗi',
-    next: 'Xem lỗi trong HTML report của TC này: lỗi của site → báo bug ở bước 4; lỗi bên thứ ba hoặc đã biết → bỏ qua.',
-  })),
+  ...[...groups].map(([message, hits]) => {
+    const severeSign = SEVERE.find(([re]) => re.test(message))?.[1];
+    const repeated = isRepeated(hits.length);
+    const [top] = [...hits].sort(byTc); // highest priority hit: decides where the row sorts
+    return {
+      tc: top.tc, prio: top.prio, tcs: hits.map((h) => h.tc).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), severe: Boolean(severeSign), repeated,
+      sign: severeSign ?? (repeated ? 'Lỗi lặp ở hầu hết TC' : 'Lỗi trên trang khi test vẫn pass'),
+      now: [message],
+      normal: 'không có lỗi',
+      next: repeated
+        ? 'Lặp ở hầu hết TC nên thường là một hành vi chung của site: xem một lần; đã biết thì bỏ qua, mới thì báo một bug cho cả nhóm.'
+        : severeSign
+          ? 'Thường là bug thật: mở HTML report của TC này, tái hiện trên trang rồi báo ở bước 4.'
+          : 'Xem lỗi trong HTML report của TC này: lỗi của site → báo bug ở bước 4; lỗi bên thứ ba hoặc đã biết → bỏ qua.',
+    };
+  }),
   ...durationAnomalies([...earlier, snapshot], snapshot).map((a) => ({
-    tc: a.tc, prio: a.prio,
+    tc: a.tc, prio: a.prio, tcs: [a.tc], severe: false, repeated: false, duration: true,
     sign: a.kind === 'slower' ? 'Chạy chậm bất thường' : 'Chạy nhanh bất thường',
     now: [secs(a.durationMs)],
     normal: `${secs(a.medianMs)} (trung vị ${a.runs} lần pass trước)`,
@@ -225,7 +252,20 @@ const anomalies = [
       ? 'Mở trang đó xem có chậm thật không (trang, API, mạng); chậm thật thì ghi nhận với dev.'
       : 'Kiểm tra test còn đi đủ các bước không: một bước bị bỏ qua hay trang chuyển hướng sớm cũng làm test nhanh hơn.',
   })),
-].sort((a, b) => a.prio.localeCompare(b.prio) || a.tc.localeCompare(b.tc, 'en', { numeric: true }));
+// Severe first (5xx, JS errors), then the rarest, then by priority and TC.
+].sort((a, b) => b.severe - a.severe || a.tcs.length - b.tcs.length || byTc(a, b));
+const anomalyTcs = (a) => (a.tcs.length === 1 ? `${a.tc} [${a.prio}]` : `${a.tcs.length} TC: ${a.tcs.join(', ')}`);
+// The G3 line names the distinct signals, not every TC they touched.
+const ids = (list) => [...new Set(list.flatMap((a) => a.tcs))].join(', ');
+const rare = anomalies.filter((a) => !a.repeated && !a.duration);
+const repeatedRows = anomalies.filter((a) => a.repeated);
+const slowFast = anomalies.filter((a) => a.duration);
+const spread = [...new Set(repeatedRows.map((a) => a.tcs.length))].sort((a, b) => a - b);
+const anomalySummary = [
+  rare.length && `${rare.length} tín hiệu hiếm (${ids(rare)})`,
+  repeatedRows.length && `${repeatedRows.length} lỗi lặp ở ${spread.length > 1 ? `${spread[0]}–${spread.at(-1)}` : spread[0]} TC`,
+  slowFast.length && `${slowFast.length} TC chạy nhanh/chậm bất thường (${ids(slowFast)})`,
+].filter(Boolean).join(' + ');
 
 // ---- Requirements (G2 passed, so both files exist) ----
 const planReqs = planRequirements(readFileSync(planPath, 'utf8'));
@@ -244,7 +284,7 @@ const todo = [
   changes?.newFail.length && `Xem trước ${changes.newFail.length} TC mới fail: ${changes.newFail.join(', ')}.`,
   failed && `Kiểm heal-proposal.md: mọi TC fail (${fails.map((r) => r.tc).join(', ')}) phải có ở đó: bug thật, lỗi do môi trường/dữ liệu/yêu cầu chưa rõ, hay lỗi script.`,
   skipped && `Chấp nhận hoặc không chấp nhận ${skipped} case chưa kiểm chứng được (lý do ở mục "Chưa kiểm chứng").`,
-  anomalies.length && `Xem ${anomalies.length} dấu hiệu lạ ở TC đã pass (${[...new Set(anomalies.map((a) => a.tc))].join(', ')}): không đổi quyết định, bạn chọn cái nào thành bug.`,
+  anomalies.length && `Xem dấu hiệu lạ ở TC đã pass: ${anomalySummary}. Lỗi nặng (5xx, JavaScript) và tín hiệu hiếm đứng đầu bảng. Không đổi quyết định, bạn chọn cái nào thành bug.`,
   unstable.length && `${unstable.length} TC không ổn định (${unstable.map((s) => s.tc).join(', ')}): nghĩ tới test flaky trước khi kết luận là bug.`,
 ].filter(Boolean);
 if (!todo.length) todo.push('Không có fail, skip hay thay đổi bất thường: đọc quyết định và độ phủ requirement rồi duyệt.');
@@ -274,9 +314,10 @@ const skipSection = skips.length
   : '_Không có case chưa kiểm chứng._';
 
 const anomalySection = anomalies.length
-  ? '_Test vẫn pass nên quyết định không đổi. Dấu hiệu lạ chưa phải bug: bạn quyết định cái nào báo ở bước 4._\n\n'
+  ? '_Test vẫn pass nên quyết định không đổi. Dấu hiệu lạ chưa phải bug: bạn quyết định cái nào báo ở bước 4. '
+    + 'Mỗi dòng là một lỗi khác nhau, kèm các TC gặp nó; lỗi nặng và lỗi hiếm ở trên, lỗi lặp ở gần hết TC ở dưới._\n\n'
     + ['| TC | Dấu hiệu | Lần này | Bình thường | Nên làm |', '|---|---|---|---|---|',
-      ...anomalies.map((a) => `| ${a.tc} [${a.prio}] | ${a.sign} | ${a.now.map(cell).join('<br>')} | ${cell(a.normal)} | ${cell(a.next)} |`)].join('\n')
+      ...anomalies.map((a) => `| ${anomalyTcs(a)} | ${a.sign} | ${a.now.map(cell).join('<br>')} | ${cell(a.normal)} | ${cell(a.next)} |`)].join('\n')
   : '_Không có dấu hiệu lạ ở các TC đã pass._';
 
 const REQ_GROUPS = [
@@ -412,8 +453,8 @@ if (skips.length) {
   for (const r of skips) console.log(`  ⏭️ ${r.tc} [${r.prio}] (${r.tool}) ${cleanTitle(r.title)}${r.note ? ` — ${r.note}` : ''}`);
 }
 if (anomalies.length) {
-  console.log('Dấu hiệu lạ ở TC đã pass — không đổi quyết định:');
-  for (const a of anomalies) console.log(`  🔎 ${a.tc} [${a.prio}] ${a.sign}: ${a.now[0]}`);
+  console.log(`Dấu hiệu lạ ở TC đã pass — không đổi quyết định: ${anomalySummary}`);
+  for (const a of anomalies) console.log(`  🔎 ${a.tcs.length === 1 ? `${a.tc} [${a.prio}]` : `${a.tcs.length} TC`} ${a.sign}: ${a.now[0]}`);
 }
 for (const w of historyWarnings) console.log(`⚠️ Bỏ qua snapshot hỏng: ${w}`);
 console.log(`Báo cáo : ${OUT} — chờ Tester duyệt (G3)`);
