@@ -37,3 +37,4 @@ __pycache__/
 
 # --- dev/eval output (per machine) ---
 dev/eval/results/
+.venv/

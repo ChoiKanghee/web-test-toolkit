@@ -42,9 +42,9 @@ npm run test:unit                                  # node --test for the skill s
 node dev/denylist.mjs                              # client-name check (also part of test:unit); add a name: node dev/denylist.mjs add "<name>"
 node dev/eval/run.mjs --self-test                  # false-positive eval: site, bundle and scoring, no agent
 node dev/eval/run.mjs --runs 3 [--model <id>]      # the eval itself: needs the claude CLI; results -> dev/eval/results/
-python -m pip install -r plugins/web-test-toolkit/python/requirements.txt   # once, for the workbook import
-python -m pytest plugins/web-test-toolkit/python/tests                     # its tests
-python -m pytest plugins/web-test-toolkit/python/tests/test_gate.py -k approve   # one file / one test
+python3 -m venv .venv && .venv/bin/python -m pip install -r plugins/web-test-toolkit/python/requirements.txt   # once, for the workbook import
+.venv/bin/python -m pytest plugins/web-test-toolkit/python/tests                     # its tests
+.venv/bin/python -m pytest plugins/web-test-toolkit/python/tests/test_gate.py -k approve   # one file / one test
 node --test plugins/web-test-toolkit/skills/test-runner/report.test.mjs          # one Node test file
 
 # 3 EXECUTE — the agent authors artifacts/<host>/tests/*.spec.mjs, then
@@ -61,6 +61,8 @@ BASE_URL=https://example.com npx playwright test --config plugins/web-test-toolk
 npx playwright show-report artifacts/example.com/html-report
 
 # WORKBOOK PATH (replaces steps 1–2 when the team already has an .xlsx of test cases)
+# `python` = the venv's interpreter (.venv/bin/python; Windows .venv\Scripts\python.exe): many systems
+# refuse a pip install into their own Python (PEP 668), and the setup skill gives testers a .venv too.
 W=plugins/web-test-toolkit/python/wtt_import.py
 python $W import TestCase_IT.xlsx                                  # -> artifacts/<Function>/test-plan.yaml + import-review.md
 python $W check|report|verify artifacts/<Function>/test-plan.yaml  # verify exit 0 = approved and unchanged
